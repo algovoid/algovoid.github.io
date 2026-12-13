@@ -1,0 +1,903 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8" />
+  <title>Deck Framing Takeoff Calculator</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header class="page-header">
+    <h1>Deck Framing Takeoff Calculator</h1>
+    <p>Fast plan-based ledger, rim joist, and joist takeoff for deck framing prep</p>
+  </header>
+
+  <main class="flow">
+    <div id="projectBar" class="project-bar">
+      <label class="project-bar-label" for="projectNameInput">Project</label>
+      <input id="projectNameInput" type="text" placeholder="Project name (e.g. Smith Deck)">
+      <button class="export-btn" type="button" onclick="saveCurrentProject()">Save Project</button>
+      <select id="projectSelect" onchange="handleProjectSelectChange()">
+        <option value="">Select a saved project…</option>
+      </select>
+      <button class="export-btn" type="button" onclick="loadSelectedProject()">Load Project</button>
+      <button class="export-btn" type="button" onclick="deleteSelectedProject()">Delete</button>
+      <span class="project-bar-sep" aria-hidden="true">|</span>
+      <button class="export-btn" type="button" onclick="downloadProjectFile()">Download Project File</button>
+      <button class="export-btn" type="button" onclick="document.getElementById('projectFileInput').click()">Import Project File</button>
+      <input id="projectFileInput" type="file" accept=".json,application/json" hidden onchange="importProjectFile(this)">
+      <button class="export-btn" type="button" onclick="chooseAppFolderFromButton()">Choose App Folder…</button>
+      <button class="export-btn" type="button" onclick="resetToSampleProject()">Reset Sample</button>
+      <span id="appFolderStatus" class="app-folder-status"></span>
+      <span id="projectStatus" class="project-status" role="status" aria-live="polite"></span>
+      <p class="small-note project-bar-note">
+        Choose your app folder once (usually the folder containing this page) and saved projects go to its
+        <strong>data/</strong> folder while takeoff exports go to its <strong>export/</strong> folder.
+        Without a folder, projects save in this browser and exports download as usual. Your work autosaves in the browser as you go.
+        Loading a project restores every input and approval, then verifies the recalculated takeoff matches the saved version.
+      </p>
+    </div>
+
+    <section class="category">
+      <h2>1) Deck Framing Takeoff</h2>
+
+      <section class="step">
+        <div class="step-label">1.1</div>
+        <div class="step-content">
+          <h3>Ledger Attachment Type</h3>
+          <div class="grid">
+            <div>
+              <label>Ledger Condition</label>
+              <select id="ledgerCondition">
+                <option value="lagged" selected>Lagged & Flashed Ledger</option>
+                <option value="selfSupported">Self Supported / No Ledger Lags</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="step">
+        <div class="step-label">1.2</div>
+        <div class="step-content">
+          <div class="section-title-row">
+            <h3>Ledger Sections</h3>
+            <button class="small-btn" type="button" onclick="addLedgerSection()">+ Add Ledger</button>
+          </div>
+
+          <p class="small-note">
+            Enter each ledger section from the plans. One piece is forced up to 20 ft.
+            Over 20 ft uses two pieces with minimal waste from 8, 12, 16, 18, and 20 ft stock.
+          </p>
+
+          <div id="ledgerSections" class="framing-list"></div>
+          <details class="subsection section-material-summary">
+            <summary>Materials Added by Ledger Section</summary>
+            <div id="sectionMaterialsLedger"></div>
+          </details>
+        </div>
+      </section>
+
+      <section class="step">
+        <div class="step-label">1.3</div>
+        <div class="step-content">
+          <div class="section-title-row">
+            <h3>Rim Joist Sections</h3>
+            <button class="small-btn" type="button" onclick="addRimJoistSection()">+ Add Rim Joist</button>
+          </div>
+
+          <p class="small-note">
+            Enter each rim joist section from the plans. Uses the same stock optimization as ledger boards.
+            No hangers are included here, but the calculator adds 5 framing nails per purchased rim joist piece.
+          </p>
+
+          <div id="rimJoistSections" class="framing-list"></div>
+          <details class="subsection section-material-summary">
+            <summary>Materials Added by Rim Joist Section</summary>
+            <div id="sectionMaterialsRimJoists"></div>
+          </details>
+        </div>
+      </section>
+
+      <section class="step">
+        <div class="step-label">1.4</div>
+        <div class="step-content">
+          <div class="section-title-row">
+            <h3>Joist Sections</h3>
+            <button class="small-btn" type="button" onclick="addJoistSection()">+ Add Joist Section</button>
+          </div>
+
+          <p class="small-note">
+            Use Estimator mode when you want the calculator to determine joist count from layout width and spacing. Use Manual mode when you already know the joist quantity from the plans.
+          </p>
+
+          <div id="joistSections" class="framing-list"></div>
+          <details class="subsection section-material-summary">
+            <summary>Materials Added by Joist Section</summary>
+            <div id="sectionMaterialsJoists"></div>
+          </details>
+        </div>
+      </section>
+
+      <section class="step">
+        <div class="step-label">1.5</div>
+        <div class="step-content">
+          <div class="section-title-row">
+            <h3>Beam Sections</h3>
+            <button class="small-btn" type="button" onclick="addBeamSection()">+ Add Beam Section</button>
+          </div>
+
+          <p class="small-note">
+            Enter the total beam span plus the individual cantilever/span measurements in feet and inches.
+            The calculator recommends the lowest-waste splice layout using span break points, then requires approval before the beam is added to the takeoff.
+            Force Single Piece Beam is only allowed for beams 20 ft or less.
+          </p>
+
+          <div id="beamSections" class="framing-list"></div>
+
+          <div class="subsection beam-foreman-summary-section">
+            <div class="beam-foreman-summary-heading">
+              <div>
+                <h4>Beam Layout Summary</h4>
+                <p class="small-note">
+                  Clean field reference showing beam size, total length, piece layout, and splice locations.
+                </p>
+              </div>
+            </div>
+            <div id="beamForemanSummary"></div>
+          </div>
+
+          <details class="subsection section-material-summary">
+            <summary>Materials Added by Beam Section</summary>
+            <div id="sectionMaterialsBeams"></div>
+          </details>
+        </div>
+      </section>
+
+
+      <section class="step">
+        <div class="step-label">1.6</div>
+        <div class="step-content">
+          <div class="section-title-row">
+            <h3>Support Posts</h3>
+            <button class="small-btn" type="button" onclick="addMiscPostGroup()">+ Add Misc Support Post Group</button>
+          </div>
+
+          <p class="small-note">
+            Approved beams automatically create beam-derived post groups. Add misc support post groups for individual supports that are not part of a beam.
+            Choose a uniform static height or use a known ground-to-joist laser reference with a separate offset for every post. Both methods retain the same footing and concrete assumptions.
+          </p>
+
+          <div class="subsection">
+            <h4>Post Height & Footing Assumptions</h4>
+
+            <div class="grid">
+              <div>
+                <label>Post Height Calculation Method</label>
+                <select id="postHeightMode" onchange="togglePostHeightMode(); calculate();">
+                  <option value="static" selected>Uniform / Static Height</option>
+                  <option value="laser">Laser Reference & Individual Offsets</option>
+                </select>
+              </div>
+
+              <div>
+                <label>Default Post Size</label>
+                <select id="defaultPostSize">
+                  <option value="4x4">4x4</option>
+                  <option value="6x6" selected>6x6</option>
+                </select>
+              </div>
+
+              <div>
+                <label>Footing Diameter</label>
+                <div class="unit-input">
+                  <input id="postFootingDiameter" type="number" value="20" min="0" step="1">
+                  <span>inches</span>
+                </div>
+              </div>
+
+              <div>
+                <label>Footing Base Depth</label>
+                <div class="unit-input">
+                  <input id="postFootingBaseDepth" type="number" value="30" min="0" step="1">
+                  <span>inches</span>
+                </div>
+              </div>
+
+              <div>
+                <label>80 lb Bags Per Footing</label>
+                <input id="postBagsPerFooting" type="number" value="4" min="0" step="0.5">
+              </div>
+            </div>
+
+            <div id="staticPostHeightFields" class="post-height-mode-panel">
+              <h5>Uniform / Static Height</h5>
+              <div class="grid">
+                <div>
+                  <label>Finished Deck Height - Feet</label>
+                  <div class="unit-input">
+                    <input id="postDeckHeightFt" type="number" value="3" min="0" step="1">
+                    <span>feet</span>
+                  </div>
+                </div>
+
+                <div>
+                  <label>Finished Deck Height - Inches</label>
+                  <div class="unit-input">
+                    <input id="postDeckHeightIn" type="number" value="0" min="0" max="11" step="1">
+                    <span>inches</span>
+                  </div>
+                </div>
+
+                <div>
+                  <label>Decking / Floor Thickness</label>
+                  <div class="unit-input">
+                    <input id="postDeckingThickness" type="number" value="1" min="0" step="0.125">
+                    <span>inches</span>
+                  </div>
+                </div>
+
+                <div>
+                  <label>Joist Size Above Post</label>
+                  <select id="postJoistSize">
+                    <option value="2x8">2x8</option>
+                    <option value="2x10" selected>2x10</option>
+                    <option value="2x12">2x12</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div id="laserPostHeightFields" class="post-height-mode-panel" style="display:none;">
+              <h5>Laser Reference Measurements</h5>
+              <p class="small-note">
+                Enter one known ground-to-bottom-of-joist measurement. Each individual post then receives a laser offset.
+                A negative offset means the ground is lower than the reference point, so the calculated post becomes longer.
+              </p>
+
+              <div class="grid">
+                <div>
+                  <label>Reference Ground-to-Joist - Feet</label>
+                  <div class="unit-input">
+                    <input id="postLaserReferenceFt" type="number" value="3" min="0" step="1">
+                    <span>feet</span>
+                  </div>
+                </div>
+
+                <div>
+                  <label>Reference Ground-to-Joist - Inches</label>
+                  <div class="unit-input">
+                    <input id="postLaserReferenceIn" type="number" value="1" min="0" max="11" step="1">
+                    <span>inches</span>
+                  </div>
+                </div>
+              </div>
+
+              <div class="post-offset-editor-wrap">
+                <h5>Individual Post Laser Offsets</h5>
+                <div id="postLaserOffsetEditor" class="post-summary-table-wrap">
+                  <div class="post-empty-state">Approve beams or add miscellaneous post groups to enter individual offsets.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="post-summary-wrap">
+            <h4>Beam-Derived Posts</h4>
+            <div id="beamDerivedPostsSummary" class="post-summary-table-wrap"></div>
+          </div>
+
+          <div class="post-summary-wrap">
+            <h4>Misc Support Posts</h4>
+            <div id="miscPostGroups" class="framing-list"></div>
+          </div>
+
+          <details class="subsection section-material-summary">
+            <summary>Materials Added by Support Post Section</summary>
+            <div id="sectionMaterialsSupportPosts"></div>
+          </details>
+        </div>
+      </section>
+
+      <section class="step">
+        <div class="step-label">1.7</div>
+        <div class="step-content">
+          <div class="section-title-row">
+            <div>
+              <h3>Composite Decking Zones</h3>
+              <p class="small-note">
+                Convert known field zones, accent boards, and picture-frame edges into composite-board quantities.
+                Type any part of a board name, such as “dark,” to narrow the Trex and TimberTech suggestions.
+              </p>
+            </div>
+          </div>
+
+          <div class="subsection square-edge-availability-section">
+            <div class="section-title-row">
+              <div>
+                <h4>Square-Edge Board Availability</h4>
+                <p class="small-note">
+                  Controls accent boards, deck picture-frame boards, and all square-edge stair boards.
+                  Grooved field-board zones are not affected.
+                </p>
+              </div>
+            </div>
+
+            <div class="grid">
+              <div>
+                <label>Availability Mode</label>
+                <select id="squareEdgeAvailabilityMode" onchange="toggleSquareEdgeAvailability(); handleSquareEdgeAvailabilityChange();">
+                  <option value="standard" selected>Standard Availability — 12', 16', and 20'</option>
+                  <option value="override">Project-Specific Override</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="squareEdgeOverrideOptions" class="square-edge-length-options" style="display:none;">
+              <label>Available Square-Edge Stock Lengths</label>
+              <div class="square-edge-checkbox-grid">
+                <label class="checkbox-row">
+                  <input id="squareEdgeStock12" type="checkbox" checked onchange="handleSquareEdgeAvailabilityChange();">
+                  12-foot boards
+                </label>
+                <label class="checkbox-row">
+                  <input id="squareEdgeStock16" type="checkbox" checked onchange="handleSquareEdgeAvailabilityChange();">
+                  16-foot boards
+                </label>
+                <label class="checkbox-row">
+                  <input id="squareEdgeStock20" type="checkbox" checked onchange="handleSquareEdgeAvailabilityChange();">
+                  20-foot boards
+                </label>
+              </div>
+            </div>
+
+            <div id="squareEdgeAvailabilitySummary" class="material-rule-panel"></div>
+          </div>
+
+          <div class="subsection">
+            <div class="section-title-row">
+              <div>
+                <h4>Field Board Zones</h4>
+                <p class="small-note">
+                  Enter the total projection to cover and the required length of each board. The calculator determines board quantity from board width plus gap.
+                </p>
+              </div>
+              <button class="small-btn" type="button" onclick="addCompositeFieldZone()">+ Add Field Zone</button>
+            </div>
+            <div id="compositeFieldZones" class="framing-list"></div>
+          </div>
+
+          <div class="subsection">
+            <div class="section-title-row">
+              <div>
+                <h4>Accent Board Sections</h4>
+                <p class="small-note">
+                  Enter known accent-board lengths and quantities. Sections over 20 feet require a selected and approved stock split.
+                </p>
+              </div>
+              <button class="small-btn" type="button" onclick="addCompositeAccentSection()">+ Add Accent Section</button>
+            </div>
+            <div id="compositeAccentSections" class="framing-list"></div>
+          </div>
+
+          <div class="subsection">
+            <div class="section-title-row">
+              <div>
+                <h4>Picture-Frame Sections</h4>
+                <p class="small-note">
+                  Enter each known picture-frame edge. Long edges use the same selectable split-approval workflow.
+                </p>
+              </div>
+              <button class="small-btn" type="button" onclick="addCompositePictureFrameSection()">+ Add Picture-Frame Section</button>
+            </div>
+            <div id="compositePictureFrameSections" class="framing-list"></div>
+          </div>
+
+          <details class="subsection section-material-summary">
+            <summary>Materials Added by Composite Decking Section</summary>
+            <div id="sectionMaterialsCompositeDecking"></div>
+          </details>
+        </div>
+      </section>
+
+      <section class="step">
+        <div class="step-label">1.8</div>
+        <div class="step-content">
+          <div class="section-title-row">
+            <div>
+              <h3>Deck Fascia</h3>
+              <p class="small-note">
+                Enter simple outside-deck fascia runs. Each run purchases independently from 18-foot white fascia stock; offcuts are not reused.
+              </p>
+            </div>
+            <button class="small-btn" type="button" onclick="addFasciaRun()">+ Add Fascia Run</button>
+          </div>
+
+          <div class="subsection">
+            <h4>Fascia Height & Fastening</h4>
+            <div class="grid">
+              <div>
+                <label>Include Deck Fascia?</label>
+                <select id="fasciaInclude" onchange="calculate()">
+                  <option value="yes" selected>Yes</option>
+                  <option value="no">No</option>
+                </select>
+              </div>
+
+              <div>
+                <label>Fascia Color</label>
+                <input id="fasciaColor" type="text" value="White">
+              </div>
+
+              <div>
+                <label>Joist / Rim Size Source</label>
+                <select id="fasciaJoistSource" onchange="toggleFasciaJoistSource(); clearFasciaHeightApproval(); calculate();">
+                  <option value="auto" selected>Auto From Rim Joists</option>
+                  <option value="manual">Manual Override</option>
+                </select>
+              </div>
+
+              <div id="fasciaManualJoistWrap" style="display:none;">
+                <label>Manual Joist / Rim Size</label>
+                <select id="fasciaManualJoistSize" onchange="clearFasciaHeightApproval(); calculate();">
+                  <option value="2x8" selected>2x8</option>
+                  <option value="2x10">2x10</option>
+                  <option value="2x12">2x12</option>
+                </select>
+              </div>
+
+              <div>
+                <label>Deck Edge Condition</label>
+                <select id="fasciaEdgeCondition" onchange="clearFasciaHeightApproval(); calculate();">
+                  <option value="pictureFrame" selected>Picture Frame Present — Cover Rim Joist Only</option>
+                  <option value="exposedDecking">No Picture Frame — Cover Rim Joist + Deck Board</option>
+                </select>
+              </div>
+
+              <div>
+                <label>Deck Board Thickness</label>
+                <div class="unit-input">
+                  <input id="fasciaDeckingThickness" type="number" value="1" min="0" step="0.125" oninput="clearFasciaHeightApproval(); calculate();">
+                  <span>inches</span>
+                </div>
+              </div>
+
+              <div>
+                <label>Extra Coverage Allowance</label>
+                <div class="unit-input">
+                  <input id="fasciaExtraCoverage" type="number" value="1" min="0" step="0.125" oninput="clearFasciaHeightApproval(); calculate();">
+                  <span>inches</span>
+                </div>
+              </div>
+
+              <div>
+                <label>Selected Fascia Height</label>
+                <div class="unit-input">
+                  <input id="fasciaSelectedHeight" type="number" value="8.25" min="0" step="0.125" oninput="clearFasciaHeightApproval(); calculate();">
+                  <span>inches</span>
+                </div>
+              </div>
+            </div>
+
+            <div id="fasciaHeightApproval" class="approval-panel"></div>
+          </div>
+
+          <div class="subsection">
+            <h4>Fascia Runs</h4>
+            <p class="small-note">
+              White fascia is purchased only in 18-foot lengths. All entered runs are optimized together so usable offcuts can be reassigned across the project.
+            </p>
+            <div id="fasciaRuns" class="framing-list"></div>
+          </div>
+
+          <div class="subsection">
+            <h4>Fascia Purchase Optimization</h4>
+            <div id="fasciaStockApproval" class="approval-panel"></div>
+          </div>
+
+          <details class="subsection section-material-summary">
+            <summary>Materials Added by Fascia Section</summary>
+            <div id="sectionMaterialsFascia"></div>
+          </details>
+        </div>
+      </section>
+
+      <section class="step">
+        <div class="step-label">1.9</div>
+        <div class="step-content">
+          <div class="section-title-row">
+            <div>
+              <h3>Railing Runs</h3>
+              <p class="small-note">Build the physical railing geometry first. Lines in one run automatically share the post where they meet.</p>
+            </div>
+            <button class="small-btn" type="button" onclick="addRailingRun()">+ Start New Run</button>
+          </div>
+
+          <div class="run-logic-note">
+            <strong>Run logic:</strong> start a new run whenever the railing is physically disconnected. Top Of Stair Posts and Landing Posts require a named connection so later calculators can attach to the correct group of physical posts.
+          </div>
+
+          <div id="railingRuns" class="railing-runs"></div>
+
+          <div class="subsection">
+            <h4>Calculated Physical Posts & Connection Registry</h4>
+            <div id="railPostSummary" class="post-summary-wrap"><p class="small-note">Start a railing run to calculate posts.</p></div>
+          </div>
+
+          <div class="subsection railing-material-section">
+            <h4>Railing Material</h4>
+            <div class="grid">
+              <div>
+                <label>Material System</label>
+                <select id="railingMaterial" onchange="toggleRailingMaterial()">
+                  <option value="standardWhiteVinylWhite" selected>Standard White Vinyl Rail with White Baluster</option>
+                  <option value="standardWhiteVinylBlack">Standard White Vinyl Rail with Black Baluster</option>
+                  <option value="ptPineWood">PT Pine Wood Rail</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="standardWhiteVinylOptions" class="material-rule-panel">
+              <div class="material-rule-header">
+                <div><h5>Standard White Vinyl Rail Rules</h5><p class="small-note">The line geometry above drives post counts, section cuts, kit selection, split-kit savings, and one complete 48&quot; treated 4x4 post package per physical post.</p></div>
+              </div>
+              <div class="grid">
+                <div><label>Post Actual Width</label><div class="unit-input"><input id="vinylRailPostWidth" type="number" value="3.5" min="0" step="0.125" oninput="clearAllVinylRailShareApprovals(); calculate();"><span>inches</span></div></div>
+                <div><label>Minimum Bracket Bite Each Side</label><div class="unit-input"><input id="vinylRailBracketBite" type="number" value="0.75" min="0" max="1.25" step="0.125" oninput="clearAllVinylRailShareApprovals(); calculate();"><span>inches</span></div></div>
+                <div><label>Consider 10' Kits For Splitting?</label><select id="vinylRailUseTenFt" onchange="clearAllVinylRailShareApprovals(); calculate();"><option value="yes" selected>Yes</option><option value="no">No</option></select></div>
+                <div><label>6' Level Rail Kit</label><input id="vinylPriceLevel6" type="number" value="82.39" min="0" step="0.01" oninput="clearAllVinylRailShareApprovals(); calculate();"></div>
+                <div><label>8' Level Rail Kit</label><input id="vinylPriceLevel8" type="number" value="115.36" min="0" step="0.01" oninput="clearAllVinylRailShareApprovals(); calculate();"></div>
+                <div><label>10' Level Rail Kit</label><input id="vinylPriceLevel10" type="number" value="149.34" min="0" step="0.01" oninput="clearAllVinylRailShareApprovals(); calculate();"></div>
+                <div><label>Level Bracket Pack</label><input id="vinylPriceLevelBracket" type="number" value="14.22" min="0" step="0.01" oninput="clearAllVinylRailShareApprovals(); calculate();"></div>
+                <input id="vinylPriceStair8" type="hidden" value="119.23">
+                <input id="vinylPriceStairBracket" type="hidden" value="16.00">
+              </div>
+              <div id="vinylRailMaterialReview" class="material-review-list"></div>
+            </div>
+
+            <div id="ptPineRailOptions" class="material-rule-panel" style="display:none;">
+              <h5>PT Pine Wood Rail Rules</h5>
+              <div class="post-empty-state">PT pine material math will be configured in a later revision. The railing-run geometry and named stair/landing connections remain available.</div>
+            </div>
+          </div>
+
+          <details class="subsection section-material-summary">
+            <summary>Materials Added by Railing Section</summary>
+            <div id="sectionMaterialsRailing"></div>
+          </details>
+        </div>
+      </section>
+
+      <section class="step">
+        <div class="step-label">1.10</div>
+        <div class="step-content">
+          <h3>Vinyl Deck Stairs</h3>
+          <p class="small-note">
+            Test module for vinyl stair takeoff. Enter the stair geometry and options, then the calculator estimates stringers, stair framing, decking, vinyl stair posts, angled rail kits, ADA rail, and 14&quot; stair fascia.
+          </p>
+
+          <div class="subsection">
+            <h4>Stair Geometry</h4>
+            <div class="grid">
+              <div>
+                <label>Include Stairs?</label>
+                <select id="stairInclude">
+                  <option value="no">No</option>
+                  <option value="yes" selected>Yes</option>
+                </select>
+              </div>
+              <div>
+                <label>Stair Width</label>
+                <div class="unit-input"><input id="stairWidthFt" type="number" value="4" min="0" step="1"><span>feet</span></div>
+                <div class="unit-input unit-input-stacked"><input id="stairWidthIn" type="number" value="0" min="0" max="11" step="1"><span>inches</span></div>
+              </div>
+              <div>
+                <label>Total Rise</label>
+                <div class="unit-input"><input id="stairTotalRiseFt" type="number" value="3" min="0" step="1"><span>feet</span></div>
+                <div class="unit-input unit-input-stacked"><input id="stairTotalRiseIn" type="number" value="0" min="0" max="11" step="1"><span>inches</span></div>
+              </div>
+              <div>
+                <label>Tread Depth</label>
+                <div class="unit-input"><input id="stairTreadDepth" type="number" value="10.5" min="0" step="0.125"><span>inches</span></div>
+              </div>
+              <div>
+                <label>Max Riser Height</label>
+                <div class="unit-input"><input id="stairMaxRiser" type="number" value="7.75" min="0" step="0.125"><span>inches</span></div>
+              </div>
+              <div>
+                <label>Top Step Type</label>
+                <label class="checkbox-row"><input id="stairDropStep" type="checkbox" checked> Drop step</label>
+                <p class="small-note">Unchecked = flush step.</p>
+              </div>
+              <div>
+                <label>Max Stringer Spacing</label>
+                <div class="unit-input"><input id="stairStringerSpacing" type="number" value="12" min="1" step="1"><span>inches OC</span></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="subsection stair-viewer-section">
+            <h4>Stair Math Viewer</h4>
+            <div id="stairSummaryWindow" class="stair-viewer-window"></div>
+          </div>
+
+
+          <div class="subsection">
+            <h4>Top Of Stair Post Connections</h4>
+            <div id="stairSharedPostConnections">
+              <p class="small-note">Named Top Of Stair Post groups defined in Section 1.9 will appear here for manual connection.</p>
+            </div>
+          </div>
+
+          <div class="subsection">
+            <h4>Stair Posts & Framing</h4>
+            <div class="grid">
+              <div>
+                <label>Top Stair Posts From Railing Layout</label>
+                <div id="stairTopPostOwnershipSummary" class="post-empty-state">
+                  Select a named top-of-stair connection above.
+                </div>
+                <p class="small-note">Top posts, their 4x4 lumber, sleeves, caps, bases, and deck-post hardware are already owned by Section 1.9.</p>
+              </div>
+              <div>
+                <label>Bottom Stair Post Qty</label>
+                <input id="stairBottomPostQty" type="number" value="2" min="0" step="1">
+                <p class="small-note">The stair module adds only these bottom posts and their stair-specific materials.</p>
+              </div>
+              <div>
+                <label>Bottom Post Logic</label>
+                <p class="small-note">Bottom posts are cut as 6' treated 4x4 pieces and packed into 12' stock for footing embedment. The stair module also adds their sleeves, bases, caps, and bottom-post connection hardware.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="subsection">
+            <h4>Square-Edge Stair Board System</h4>
+            <p class="small-note">
+              Stair boards default to square edge. Choose the manufacturer, collection, and color for the border
+              and field independently. Matching Cortex plug descriptions follow the selected board automatically.
+            </p>
+
+            <div class="grid">
+              <div>
+                <label>Stair Board Layout</label>
+                <select id="stairBoardLayout" onchange="toggleStairBoardLayout(); calculate();">
+                  <option value="standard">Standard Square-Edge Treads</option>
+                  <option value="pictureFrame" selected>Picture-Framed / Two-Tone Treads</option>
+                </select>
+              </div>
+              <div>
+                <label>Board Width</label>
+                <div class="unit-input"><input id="stairDeckBoardWidth" type="number" value="5.5" min="0" step="0.125"><span>inches</span></div>
+              </div>
+              <div>
+                <label>Board Gap</label>
+                <div class="unit-input"><input id="stairDeckBoardGap" type="number" value="0.25" min="0" step="0.0625"><span>inches</span></div>
+              </div>
+              <div>
+                <label>Include Cortex Plugs?</label>
+                <select id="stairIncludeCortexPlugs">
+                  <option value="yes" selected>Yes</option>
+                  <option value="no">No</option>
+                </select>
+              </div>
+            </div>
+
+            <div id="standardStairBoardFields" class="stair-board-layout-panel" style="display:none;">
+              <h5>Standard Square-Edge Treads</h5>
+              <div class="grid">
+                <div>
+                  <label>Square-Edge Board Collection & Color</label>
+                  <input id="stairStandardBoardName" type="text" list="compositeBoardOptions" value="Trex | Transcend | Spiced Rum" placeholder="Type a manufacturer, collection, or color">
+                </div>
+                <div>
+                  <label>Cortex Screws Per Full-Width Board</label>
+                  <input id="stairStandardCortexPerBoard" type="number" value="10" min="0" step="1">
+                </div>
+              </div>
+            </div>
+
+            <div id="pictureFrameStairBoardFields" class="stair-board-layout-panel">
+              <h5>Picture-Framed / Two-Tone Treads</h5>
+              <div class="grid">
+                <div>
+                  <label>Picture-Frame Board Collection & Color</label>
+                  <input id="stairPictureFrameBoardName" type="text" list="compositeBoardOptions" value="Trex | Transcend | Spiced Rum" placeholder="Type a manufacturer, collection, or color">
+                </div>
+                <div>
+                  <label>Field Board Collection & Color</label>
+                  <input id="stairFieldBoardName" type="text" list="compositeBoardOptions" value="Trex | Transcend | Rope Swing" placeholder="Type a manufacturer, collection, or color">
+                </div>
+                <div>
+                  <label>Cortex Screws Per Front Border Board</label>
+                  <input id="stairPictureFrameFrontCortex" type="number" value="10" min="0" step="1">
+                </div>
+                <div>
+                  <label>Cortex Screws Per Side Return</label>
+                  <input id="stairPictureFrameSideCortex" type="number" value="4" min="0" step="1">
+                </div>
+                <div>
+                  <label>Cortex Screws Per Field Board</label>
+                  <input id="stairFieldCortexPerBoard" type="number" value="6" min="0" step="1">
+                </div>
+              </div>
+              <p class="small-note">
+                Picture-framed stairs automatically include 2 linear feet of 2x12 treated blocking per tread.
+              </p>
+            </div>
+          </div>
+
+          <div class="subsection">
+            <h4>Stair Railing & ADA Rail</h4>
+            <div class="grid">
+              <div>
+                <label>Add Vinyl Stair Railing?</label>
+                <select id="stairAddRailing">
+                  <option value="no">No</option>
+                  <option value="yes" selected>Yes</option>
+                </select>
+              </div>
+              <div>
+                <label>Railed Sides</label>
+                <input id="stairRailedSideQty" type="number" value="2" min="0" max="2" step="1">
+              </div>
+              <div>
+                <label>ADA Handrail Side Quantity</label>
+                <input id="stairAdaSideQty" type="number" value="1" min="0" max="2" step="1">
+                <p class="small-note">Calculated independently from the number of vinyl-railed sides.</p>
+              </div>
+              <div>
+                <label>ADA Return Length Each</label>
+                <div class="unit-input"><input id="stairAdaReturnLength" type="number" value="12" min="0" step="1"><span>inches</span></div>
+              </div>
+            </div>
+
+            <div id="stairRailOptimizationReview" class="material-review-list"></div>
+          </div>
+
+          <div class="subsection">
+            <h4>Stair Fascia</h4>
+            <div class="grid">
+              <div>
+                <label>Cover Stringer Sides With 14&quot; Fascia?</label>
+                <select id="stairAddFascia">
+                  <option value="yes" selected>Yes</option>
+                  <option value="no">No</option>
+                </select>
+              </div>
+              <div>
+                <label>Fascia Sides</label>
+                <input id="stairFasciaSideQty" type="number" value="2" min="0" max="2" step="1">
+              </div>
+            </div>
+          </div>
+
+          <details class="subsection section-material-summary">
+            <summary>Materials Added by Stair Section</summary>
+            <div id="sectionMaterialsStairs"></div>
+          </details>
+        </div>
+      </section>
+
+      <section class="step">
+        <div class="step-label">1.11</div>
+        <div class="step-content">
+          <div class="section-title-row">
+            <div>
+              <h3>Project Material Optimization</h3>
+              <p class="small-note">
+                Central review of reusable waste and purchase plans. Compatible material is combined only when
+                the exact product, profile, and available stock lengths match.
+              </p>
+            </div>
+          </div>
+
+          <div class="run-logic-note">
+            <strong>Current global optimization:</strong>
+            grooved field boards, square-edge boards, and profile-flexible accent or picture-frame pieces are compared by exact product and color.
+            Fascia remains under its dedicated optimizer. Structural beam splice plans remain review-only and are never repacked here.
+          </div>
+
+          <div id="projectOptimizationSummary"></div>
+        </div>
+      </section>
+
+    </section>
+
+    <div class="action-bar">
+      <button class="calculate-btn" onclick="calculate()">Calculate Takeoff</button>
+      <div class="export-bar" aria-label="Export takeoff">
+        <span class="export-bar-label">Export takeoff:</span>
+        <button class="export-btn" type="button" onclick="copyTakeoffToClipboard()">Copy formatted</button>
+        <button class="export-btn" type="button" onclick="downloadTakeoffText()">Text (.txt)</button>
+        <button class="export-btn" type="button" onclick="downloadTakeoffDocx()">Word (.docx)</button>
+        <button class="export-btn" type="button" onclick="printTakeoff()">Print / PDF</button>
+      </div>
+    </div>
+
+    <section class="takeoff">
+      <div class="takeoff-page-heading">
+        <h2>Project Material Takeoff</h2>
+        <p>Approval status, consolidated purchasing totals, and module-level audit details.</p>
+      </div>
+      <div id="printTakeoffHeader" class="print-only"></div>
+      <div id="results"></div>
+    </section>
+  </main>
+
+
+    <datalist id="compositeBoardOptions">
+      <option value="Trex | Signature | Ocracoke"></option>
+      <option value="Trex | Signature | Whidbey"></option>
+      <option value="Trex | Transcend Lineage | Biscayne"></option>
+      <option value="Trex | Transcend Lineage | Carmel"></option>
+      <option value="Trex | Transcend Lineage | Hatteras"></option>
+      <option value="Trex | Transcend Lineage | Island Mist"></option>
+      <option value="Trex | Transcend Lineage | Jasper"></option>
+      <option value="Trex | Transcend Lineage | Rainier"></option>
+      <option value="Trex | Transcend Lineage | Salt Flat"></option>
+      <option value="Trex | Transcend | Havana Gold"></option>
+      <option value="Trex | Transcend | Island Mist"></option>
+      <option value="Trex | Transcend | Lava Rock"></option>
+      <option value="Trex | Transcend | Rope Swing"></option>
+      <option value="Trex | Transcend | Tiki Torch"></option>
+      <option value="Trex | Select | Malted Barley"></option>
+      <option value="Trex | Select | Millstone"></option>
+      <option value="Trex | Select | Pebble Beach"></option>
+      <option value="Trex | Select | Saddle"></option>
+      <option value="Trex | Select | Winchester Grey"></option>
+      <option value="Trex | Select | Woodland Brown"></option>
+      <option value="Trex | Enhance Naturals | Coastal Bluff"></option>
+      <option value="Trex | Enhance Naturals | Foggy Wharf"></option>
+      <option value="Trex | Enhance Naturals | Golden Hour"></option>
+      <option value="Trex | Enhance Naturals | Rocky Harbor"></option>
+      <option value="Trex | Enhance Naturals | Toasted Sand"></option>
+      <option value="Trex | Enhance Basics | Beach Dune"></option>
+      <option value="Trex | Enhance Basics | Clam Shell"></option>
+      <option value="Trex | Enhance Basics | Saddle"></option>
+      <option value="Trex | Enhance | Cinnamon Cove"></option>
+      <option value="Trex | Enhance | Honey Grove"></option>
+      <option value="Trex | Enhance | Pebble Beach"></option>
+      <option value="Trex | Enhance | Tide Pool"></option>
+      <option value="TimberTech Advanced PVC | Vintage | Coastline"></option>
+      <option value="TimberTech Advanced PVC | Vintage | Dark Hickory"></option>
+      <option value="TimberTech Advanced PVC | Vintage | English Walnut"></option>
+      <option value="TimberTech Advanced PVC | Vintage | Mahogany"></option>
+      <option value="TimberTech Advanced PVC | Vintage | Weathered Teak"></option>
+      <option value="TimberTech Advanced PVC | Landmark | American Walnut"></option>
+      <option value="TimberTech Advanced PVC | Landmark | Boardwalk"></option>
+      <option value="TimberTech Advanced PVC | Landmark | Castle Gate"></option>
+      <option value="TimberTech Advanced PVC | Landmark | French White Oak"></option>
+      <option value="TimberTech Advanced PVC | Harvest+ | Timber Gray"></option>
+      <option value="TimberTech Advanced PVC | Harvest+ | Toasted Wheat"></option>
+      <option value="TimberTech Advanced PVC | Harvest | Brownstone"></option>
+      <option value="TimberTech Advanced PVC | Harvest | Kona"></option>
+      <option value="TimberTech Advanced PVC | Harvest | Slate Gray"></option>
+      <option value="TimberTech Composite | Legacy | Ashwood"></option>
+      <option value="TimberTech Composite | Legacy | Espresso"></option>
+      <option value="TimberTech Composite | Legacy | Mocha"></option>
+      <option value="TimberTech Composite | Legacy | Pecan"></option>
+      <option value="TimberTech Composite | Legacy | Tigerwood"></option>
+      <option value="TimberTech Composite | Legacy | Whitewash Cedar"></option>
+      <option value="TimberTech Composite | Reserve | Antique Leather"></option>
+      <option value="TimberTech Composite | Reserve | Dark Roast"></option>
+      <option value="TimberTech Composite | Reserve | Driftwood"></option>
+      <option value="TimberTech Composite | Reserve | Reclaimed Chestnut"></option>
+      <option value="TimberTech Composite | Terrain+ | Natural White Oak"></option>
+      <option value="TimberTech Composite | Terrain+ | Warm Teak"></option>
+      <option value="TimberTech Composite | Terrain+ | Weathered Oak"></option>
+      <option value="TimberTech Composite | Terrain | Brown Oak"></option>
+      <option value="TimberTech Composite | Terrain | Rustic Elm"></option>
+      <option value="TimberTech Composite | Terrain | Sandy Birch"></option>
+      <option value="TimberTech Composite | Terrain | Silver Maple"></option>
+      <option value="TimberTech Composite | Terrain | Stone Ash"></option>
+      <option value="TimberTech Composite | Prime+ | Coconut Husk"></option>
+      <option value="TimberTech Composite | Prime+ | Dark Cocoa"></option>
+      <option value="TimberTech Composite | Prime+ | Sea Salt Gray"></option>
+      <option value="TimberTech Composite | Premier+ | Natural Oak"></option>
+      <option value="Custom / Other Composite Deck Board"></option>
+      <option value="Trex | Transcend | Spiced Rum"></option>
+    </datalist>
+
+  <script src="app.js"></script>
+</body>
+</html>
