@@ -42,6 +42,24 @@ const beamDoubleHardware = { hexLagEach: 2, washerEach: 4, hexNutEach: 2 };
 const lpc6zModel = "Simpson LPC6Z Adjustable Post Cap";
 const lpc6zQtyPerTripleBeamPostConnection = 2;
 const lpc6zNailsEach = 16;
+
+// Porch roof (Category 2) constants. Stock-table and nail-count defaults are
+// web-researched plausible values shown on warning cards WC-04/WC-05 — see
+// PORCH-TAKEOFF-PLAN.md section 7 (client validates via hosted trial).
+const LVL_STOCK_LENGTHS = [8, 10, 12, 14, 16, 18, 20, 24];
+const PORCH_PITCH_PLACEHOLDER = 6; // most common US residential pitch; only behind WC-06
+const LATERAL_TIE_RATINGS = {
+  dtt1z: { model: "Simpson DTT1Z Deck Tension Tie", ratingLb: 750 },
+  dtt2z: { model: "Simpson DTT2Z Deck Tension Tie", ratingLb: 1500 }
+};
+const PORCH_NAIL_DEFAULTS = {
+  lru28zHeaderNails: 6,
+  lru28zJoistNails: 5,
+  h1zNailsEach: 10,
+  msta15zNailsEach: 12,
+  bc40zNailsEach: 8,
+  lpc4zNailsPerConnection: 16
+};
 const beamFramingNailsEveryInches = 16;
 const beamFramingNailSchedule = {
   "2x8": 3,
@@ -94,6 +112,10 @@ const approvedJoistStockSignatures = {};
 const selectedJoistStockOptions = {};
 const approvedVinylRailShareSignatures = {};
 const approvedProjectOptimizationSignatures = {};
+const warningConfirmed = {}; // WC-xx card ids -> true (project state, not takeoff qty)
+const approvedPorchSignatures = {};
+let currentPorchLongSignature = "";
+let lastPorchState = null;
 
 let fasciaRunCounter = 0;
 let approvedFasciaHeightSignature = null;
@@ -189,8 +211,8 @@ function renderTakeoffNotes(notes) {
     .join("");
 }
 
-function addItem(items, bucket, item, qty, unit, notes = "") {
-  items.push({ bucket, item, qty, unit, notes });
+function addItem(items, bucket, item, qty, unit, notes = "", options = {}) {
+  items.push({ bucket, item, qty, unit, notes, delivery: options.delivery || 1 });
 }
 
 function inferWorkPhaseFromSource(source = "") {
@@ -218,6 +240,7 @@ function addCut(cuts, size, length, qty, source, forceSinglePiece = false, optio
     materialBucket: options.materialBucket || "Lumber",
     workPhase: options.workPhase || inferWorkPhaseFromSource(source),
     optimizationGroup: options.optimizationGroup || options.workPhase || inferWorkPhaseFromSource(source),
+    delivery: options.delivery || 1,
     compositeProduct: options.compositeProduct || null,
     compositeProfileEligibility: options.compositeProfileEligibility || null,
     profileDecisionKey: options.profileDecisionKey || null,
@@ -661,6 +684,14 @@ function createBeamSectionCard(cardId, defaultTotalFt = 18, defaultTotalIn = 0, 
       </div>
 
       <div>
+        <label>Beam-to-Post Connection</label>
+        <select id="beamPostConnection_${cardId}" onchange="calculate()">
+          <option value="lag" selected>Hex Lag Bolts</option>
+          <option value="through">Through-Bolts 1/2"×12" (2 per post)</option>
+        </select>
+      </div>
+
+      <div>
         <label>Total Beam Span - Feet</label>
         <div class="unit-input">
           <input id="beamTotalFt_${cardId}" type="number" value="${defaultTotalFt}" min="0" step="1">
@@ -799,11 +830,13 @@ function duplicateBeamSection(id) {
   const size = getValue(`beamSize_${id}`) || "2x10";
   const ply = Math.max(1, getNumber(`beamPly_${id}`));
   const forceSingle = getValue(`beamForceSingle_${id}`);
+  const postConnection = getValue(`beamPostConnection_${id}`) || "lag";
   const segmentCount = Math.max(1, getNumber(`beamSegmentCount_${id}`));
 
   addBeamSection(totalFt, totalIn, size, ply);
 
   setInputValue(`beamForceSingle_${newId}`, forceSingle);
+  setInputValue(`beamPostConnection_${newId}`, postConnection);
   setInputValue(`beamSegmentCount_${newId}`, segmentCount);
   renderBeamSegmentInputs(newId);
 
@@ -851,6 +884,7 @@ function getBeamSections() {
       size: getValue(`beamSize_${id}`),
       ply: Math.max(1, getNumber(`beamPly_${id}`)),
       forceSingle: getValue(`beamForceSingle_${id}`) === "yes",
+      postConnection: getValue(`beamPostConnection_${id}`) || "lag",
       totalLength: feetInchesToFeet(getNumber(`beamTotalFt_${id}`), getNumber(`beamTotalIn_${id}`)),
       totalInches: feetToInchesTotal(feetInchesToFeet(getNumber(`beamTotalFt_${id}`), getNumber(`beamTotalIn_${id}`))),
       segments
@@ -1164,7 +1198,37 @@ function addApprovedBeamHardware(items, section, recommendation) {
     );
   }
 
-  if (section.ply === 2) {
+  if (section.ply === 2 && section.postConnection === "through") {
+    const equivalentDoubleConnections = supportConnections + spliceConnections;
+    const boltQty = equivalentDoubleConnections * 2;
+    const washerQty = equivalentDoubleConnections * beamDoubleHardware.washerEach;
+    const nutQty = equivalentDoubleConnections * beamDoubleHardware.hexNutEach;
+
+    addItem(
+      items,
+      "Hardware",
+      `1/2" x 12" Through Bolt`,
+      boltQty,
+      "pcs",
+      `${section.name}: ${supportConnections} post connection(s) + ${spliceConnections} splice connection(s) = ${equivalentDoubleConnections} equivalent double-beam connection set(s) x 2 through-bolts (per plan, w/ washers)`
+    );
+    addItem(
+      items,
+      "Hardware",
+      "1/2\" Galvanized Washer",
+      washerQty,
+      "pcs",
+      `${section.name}: ${equivalentDoubleConnections} equivalent double-beam connection set(s) x ${beamDoubleHardware.washerEach}`
+    );
+    addItem(
+      items,
+      "Hardware",
+      "1/2\" Galvanized Hex Nut",
+      nutQty,
+      "pcs",
+      `${section.name}: ${equivalentDoubleConnections} equivalent double-beam connection set(s) x ${beamDoubleHardware.hexNutEach}`
+    );
+  } else if (section.ply === 2) {
     const equivalentDoubleConnections = supportConnections + spliceConnections;
     const lagQty = equivalentDoubleConnections * beamDoubleHardware.hexLagEach;
     const washerQty = equivalentDoubleConnections * beamDoubleHardware.washerEach;
@@ -1601,7 +1665,8 @@ function packCutsIntoStock(cuts) {
       cut.materialLabel || "",
       cut.materialBucket || "Lumber",
       workPhase,
-      optimizationGroup
+      optimizationGroup,
+      cut.delivery || 1
     ].join("|");
 
     if (!byWorkGroup[groupKey]) byWorkGroup[groupKey] = [];
@@ -1617,6 +1682,7 @@ function packCutsIntoStock(cuts) {
         materialBucket: cut.materialBucket || "Lumber",
         workPhase,
         optimizationGroup: cut.optimizationGroup || workPhase,
+        delivery: cut.delivery || 1,
         compositeProduct: cut.compositeProduct || null,
         compositeProfileEligibility: cut.compositeProfileEligibility || null,
         profileDecisionKey: cut.profileDecisionKey || null,
@@ -1648,6 +1714,7 @@ function packCutsIntoStock(cuts) {
           materialBucket: cut.materialBucket || "Lumber",
           workPhase: cut.workPhase || "General",
           optimizationGroup: cut.optimizationGroup || cut.workPhase || "General",
+          delivery: cut.delivery || 1,
           stockLength,
           cuts: [{ length: Math.min(cut.length, stockLength), source: cut.source, materialLabel: cut.materialLabel || null }],
           used: Math.min(cut.length, stockLength),
@@ -1704,6 +1771,7 @@ function packCutsIntoStock(cuts) {
           materialBucket: cut.materialBucket || "Lumber",
           workPhase: cut.workPhase || "General",
           optimizationGroup: cut.optimizationGroup || cut.workPhase || "General",
+          delivery: cut.delivery || 1,
           stockLength: optimized.pieces[0],
           cuts: [cut],
           used: cut.length,
@@ -1724,6 +1792,7 @@ function packCutsIntoStock(cuts) {
         materialBucket: bestBoard.cuts[0]?.materialBucket || "Lumber",
         workPhase: bestBoard.cuts[0]?.workPhase || "General",
         optimizationGroup: bestBoard.cuts[0]?.optimizationGroup || bestBoard.cuts[0]?.workPhase || "General",
+        delivery: bestBoard.cuts[0]?.delivery || 1,
         stockLength: bestBoard.stockLength,
         cuts: bestBoard.cuts,
         used: bestBoard.used,
@@ -1736,16 +1805,78 @@ function packCutsIntoStock(cuts) {
   return allocations;
 }
 
-function calculateLagHardwareForLedger(lengthFt) {
-  const baseEvery18Inches = Math.ceil((lengthFt * 12) / 18);
-  const extraEndFasteners = 2;
-  return baseEvery18Inches + extraEndFasteners;
+function getLagSpacingInches() {
+  return Number(getValue("lagSpacingInches")) || 18;
 }
 
-function calculateTotalLagHardware(sections) {
+function calculateLagHardwareForLedger(lengthFt, spacingInches = 18) {
+  const spacing = Number(spacingInches) > 0 ? Number(spacingInches) : 18;
+  const baseAtSpacing = Math.ceil((lengthFt * 12) / spacing);
+  const extraEndFasteners = 2;
+  return baseAtSpacing + extraEndFasteners;
+}
+
+function calculateTotalLagHardware(sections, spacingInches = 18) {
   return sections.reduce((sum, section) => {
-    return sum + calculateLagHardwareForLedger(section.length);
+    return sum + calculateLagHardwareForLedger(section.length, spacingInches);
   }, 0);
+}
+
+function calculateLateralTies(items) {
+  // Deck ledger lateral (tension) ties — Delivery 1. Off unless the project
+  // explicitly enables them (contractor preset), so legacy projects are
+  // unchanged. Default requirement 3,000 lb: 4x DTT1Z @750 lb or 2x DTT2Z
+  // @1,500 lb, engineer override by manual qty/model.
+  const enabledEl = document.getElementById("lateralTiesEnabled");
+  if (!enabledEl?.checked) return;
+
+  const requiredLoadLb = getNumber("lateralLoadLb") || 3000;
+  const tieType = getValue("lateralTieType") || "dtt1z";
+  let model;
+  let qty;
+  let logicNote;
+
+  if (tieType === "engineer") {
+    qty = Math.max(1, Math.round(getNumber("lateralManualQty") || 1));
+    model = getValue("lateralManualModel") || "Engineer-specified lateral tie";
+    logicNote = `Engineer-specified: ${qty} x ${model} for ${requiredLoadLb} lb required lateral load.`;
+  } else {
+    const spec = LATERAL_TIE_RATINGS[tieType] || LATERAL_TIE_RATINGS.dtt1z;
+    qty = Math.max(1, Math.ceil(requiredLoadLb / spec.ratingLb));
+    model = spec.model;
+    logicNote = `Ceil(${requiredLoadLb} lb / ${spec.ratingLb} lb per tie) = ${qty} tie(s). ${
+      tieType === "dtt2z"
+        ? "DTT2Z requires an unfinished ceiling and access inside the home."
+        : "DTT1Z installs from outside with SD connector screws or nails."
+    }`;
+  }
+
+  addItem(
+    items,
+    "Math / Logic",
+    "Deck ledger lateral load logic",
+    qty,
+    "ties",
+    `${logicNote} Applied once per house-attached deck; space ties along the main ledger near ends and beam connections per plan.`
+  );
+
+  addItem(
+    items,
+    "Hardware",
+    model,
+    qty,
+    "pcs",
+    `Deck ledger lateral ties: ${requiredLoadLb} lb required total. Fasten to joist with SD connector screws or nails per Simpson install guide; anchor to house framing with 3/8" lag/rod and washer (next line).`
+  );
+
+  addItem(
+    items,
+    "Hardware",
+    `3/8" x 5" Lag Screw w/ Washer (lateral tie anchor)`,
+    qty,
+    "pcs",
+    `One anchor set per lateral tie (${model}).`
+  );
 }
 
 function calculateZFlashingPieces(totalLedgerLength) {
@@ -2276,8 +2407,9 @@ function calculateLedger(items, cuts) {
   });
 
   if (ledgerCondition === "lagged") {
+    const lagSpacing = getLagSpacingInches();
     sections.forEach(section => {
-      const perLedgerLagQty = calculateLagHardwareForLedger(section.length);
+      const perLedgerLagQty = calculateLagHardwareForLedger(section.length, lagSpacing);
 
       addItem(
         items,
@@ -2285,11 +2417,11 @@ function calculateLedger(items, cuts) {
         `Ledger ${section.id} lag screw logic`,
         perLedgerLagQty,
         "pcs",
-        `Ceil(${formatLengthForTakeoff(section.length)} x 12 / 18) + 2 end fasteners`
+        `Ceil(${formatLengthForTakeoff(section.length)} x 12 / ${lagSpacing}) + 2 end fasteners`
       );
     });
 
-    const lagQty = calculateTotalLagHardware(sections);
+    const lagQty = calculateTotalLagHardware(sections, lagSpacing);
     const zFlashingQty = calculateZFlashingPieces(totalLedgerLength);
     const zFlashingWaste = (zFlashingQty * zFlashingLength) - totalLedgerLength;
 
@@ -2306,11 +2438,13 @@ function calculateLedger(items, cuts) {
       );
     }
 
-    addItem(items, "Hardware", `1/2\" x 5\" Galvanized Hex Lag Bolt`, lagQty, "pcs", `Calculated per ledger: 1 every 18 inches plus 2 extra end fasteners per ledger section.`);
+    addItem(items, "Hardware", `1/2\" x 5\" Galvanized Hex Lag Bolt`, lagQty, "pcs", `Calculated per ledger: 1 every ${lagSpacing} inches plus 2 extra end fasteners per ledger section.`);
     addItem(items, "Hardware", `1/2\" Galvanized Washer`, lagQty, "pcs", "One washer per lag screw");
   } else {
     addItem(items, "Math / Logic", "Ledger lag hardware excluded", 1, "note", "Self-supported deck selected");
   }
+
+  calculateLateralTies(items);
 }
 
 function optimizeRimJoistStock(lengthFt) {
@@ -3202,7 +3336,8 @@ function addLumberAllocationsToItems(items, cuts) {
 
   allocations.forEach(board => {
     const materialName = getLumberMaterialName(board);
-    const key = `${materialName}|${board.stockLength}|${board.materialBucket || "Lumber"}`;
+    const delivery = board.delivery || 1;
+    const key = `${materialName}|${board.stockLength}|${board.materialBucket || "Lumber"}|${delivery}`;
 
     if (!summary[key]) {
       summary[key] = {
@@ -3211,6 +3346,7 @@ function addLumberAllocationsToItems(items, cuts) {
         unit: "pieces",
         bucket: board.materialBucket || "Lumber",
         notes: [],
+        delivery,
         hasStairSource: false
       };
     }
@@ -3234,7 +3370,8 @@ function addLumberAllocationsToItems(items, cuts) {
         `${materialName} waste - ${formatLengthForTakeoff(board.waste)}`,
         1,
         "piece",
-        `${phaseLabel}${materialName} x ${board.stockLength}' board. Cuts: ${cutList}`
+        `${phaseLabel}${materialName} x ${board.stockLength}' board. Cuts: ${cutList}`,
+        { delivery }
       );
     }
 
@@ -3244,13 +3381,14 @@ function addLumberAllocationsToItems(items, cuts) {
       `${materialName} x ${board.stockLength}' allocation`,
       1,
       "board",
-      `${phaseLabel}${cutList}. Used ${formatLengthForTakeoff(board.used)}, waste ${formatLengthForTakeoff(board.waste)}. ${board.method}.`
+      `${phaseLabel}${cutList}. Used ${formatLengthForTakeoff(board.used)}, waste ${formatLengthForTakeoff(board.waste)}. ${board.method}.`,
+      { delivery }
     );
   });
 
   Object.values(summary).forEach(row => {
     const notes = [...new Set(row.notes)].join("; ");
-    addItem(items, row.bucket || "Lumber", row.item, row.qty, row.unit, notes);
+    addItem(items, row.bucket || "Lumber", row.item, row.qty, row.unit, notes, { delivery: row.delivery || 1 });
 
     if (row.hasStairSource) {
       stairTakeoffDebugRows.push({
@@ -7105,7 +7243,8 @@ function getLumberMaterialItemsFromCuts(cuts) {
 
   allocations.forEach(board => {
     const materialName = getLumberMaterialName(board);
-    const key = `${materialName}|${board.stockLength}|${board.materialBucket || "Lumber"}`;
+    const delivery = board.delivery || 1;
+    const key = `${materialName}|${board.stockLength}|${board.materialBucket || "Lumber"}|${delivery}`;
 
     if (!summary[key]) {
       summary[key] = {
@@ -7113,6 +7252,7 @@ function getLumberMaterialItemsFromCuts(cuts) {
         item: `${materialName} x ${board.stockLength}'`,
         qty: 0,
         unit: "pieces",
+        delivery,
         notes: []
       };
     }
@@ -7726,11 +7866,973 @@ function addApprovedProjectOptimizationToItems(items, compositeCuts) {
   });
 }
 
+/* ================= Project layout (Step 0) & porch roof (Category 2) =================
+   See PORCH-TAKEOFF-PLAN.md. All porch items are Delivery 2; layout "open"
+   emits zero porch items so legacy projects render identically. */
+
+function getFeetInchesValue(ftId, inId) {
+  return feetInchesToFeet(getNumber(ftId), getNumber(inId));
+}
+
+function getCheckedRadioValue(name, fallback) {
+  const el = document.querySelector(`input[name="${name}"]:checked`);
+  return el ? el.value : fallback;
+}
+
+function setRadioChecked(id) {
+  const el = document.getElementById(id);
+  if (el) el.checked = true;
+}
+
+function getProjectLayout() {
+  const type = getCheckedRadioValue("layoutType", "open");
+  const side = getCheckedRadioValue("porchSide", "left");
+  const totalWidth = Math.max(0, getFeetInchesValue("totalWidthFt", "totalWidthIn"));
+  const projection = Math.max(0, getFeetInchesValue("projectionFt", "projectionIn"));
+  let porchWidth = 0;
+  if (type === "porchOnly") porchWidth = totalWidth;
+  else if (type === "deckPorch") porchWidth = Math.min(totalWidth, Math.max(0, getFeetInchesValue("porchWidthFt", "porchWidthIn")));
+  const openWidth = Math.max(0, totalWidth - porchWidth);
+  const porchStart = type === "deckPorch" && side === "right" ? totalWidth - porchWidth : 0;
+  const porchEnd = porchStart + porchWidth;
+
+  const bumpType = getValue("bumpType") || "none";
+  let bumpWidth = 0;
+  let bumpDepth = 0;
+  let bumpPos = 0;
+  if (bumpType !== "none" && totalWidth > 0) {
+    bumpWidth = Math.min(totalWidth, Math.max(0, getFeetInchesValue("bumpWidthFt", "bumpWidthIn")));
+    bumpDepth = Math.max(0, getFeetInchesValue("bumpDepthFt", "bumpDepthIn"));
+    bumpPos = Math.min(Math.max(0, getFeetInchesValue("bumpPosFt", "bumpPosIn")), Math.max(0, totalWidth - bumpWidth));
+  }
+  const bumpStart = bumpPos;
+  const bumpEnd = bumpPos + bumpWidth;
+
+  const points = [...new Set([0, totalWidth, porchStart, porchEnd, bumpStart, bumpEnd]
+    .filter(value => Number.isFinite(value) && value >= 0 && value <= totalWidth))]
+    .sort((a, b) => a - b);
+
+  const zones = [];
+  for (let i = 0; i < points.length - 1; i++) {
+    const start = points[i];
+    const end = points[i + 1];
+    const width = end - start;
+    if (width <= 0) continue;
+    const mid = (start + end) / 2;
+    const inBump = bumpWidth > 0 && mid >= bumpStart && mid < bumpEnd;
+    const inPorch = porchWidth > 0 && mid >= porchStart && mid < porchEnd;
+    zones.push({
+      start,
+      end,
+      width,
+      projection: inBump ? Math.max(0, projection - bumpDepth) : projection,
+      use: inPorch ? "porch" : "open",
+      inBump
+    });
+  }
+
+  const porchCentre = porchWidth > 0 ? porchStart + porchWidth / 2 : 0;
+  const centreZone = zones.find(zone => porchCentre >= zone.start && porchCentre < zone.end)
+    || zones[zones.length - 1] || null;
+
+  const boundary = type === "deckPorch" ? (side === "left" ? porchEnd : porchStart) : null;
+  const bumpStraddlesBoundary = boundary !== null && bumpWidth > 0
+    && bumpStart < boundary && bumpEnd > boundary;
+
+  return {
+    type,
+    side,
+    totalWidth,
+    projection,
+    porchWidth,
+    openWidth,
+    porchStart,
+    porchEnd,
+    porchCentre,
+    projAtCentre: centreZone ? centreZone.projection : projection,
+    bumpType,
+    bumpWidth,
+    bumpDepth,
+    bumpPos,
+    bumpStart,
+    bumpEnd,
+    bumpStraddlesBoundary,
+    zones
+  };
+}
+
+function layoutProjectionAt(layout, positionFt) {
+  const zone = layout.zones.find(item => positionFt >= item.start && positionFt < item.end)
+    || layout.zones[layout.zones.length - 1];
+  return zone ? zone.projection : layout.projection;
+}
+
+function renderLayoutDiagram(layout) {
+  const container = document.getElementById("layoutDiagram");
+  if (!container) return;
+
+  if (!(layout.totalWidth > 0) || !(layout.projection > 0)) {
+    container.innerHTML = `<p class="small-note">Enter total width and projection to see the plan diagram.</p>`;
+    return;
+  }
+
+  const widthPx = 680;
+  const heightPx = 300;
+  const x0 = 40;
+  const wallY = 52;
+  const plotW = 540;
+  const maxProj = Math.max(layout.projection, ...layout.zones.map(zone => zone.projection), 0.01);
+  const scaleX = plotW / layout.totalWidth;
+  const scaleY = 168 / maxProj;
+  const fmt = value => formatFeetInchesFromFeet(value);
+
+  let zoneRects = "";
+  layout.zones.forEach(zone => {
+    const x = x0 + zone.start * scaleX;
+    const w = Math.max(2, zone.width * scaleX);
+    const h = Math.max(4, zone.projection * scaleY);
+    const fill = zone.use === "porch" ? "url(#porchHatch)" : "#eef3f8";
+    zoneRects += `<rect x="${x}" y="${wallY}" width="${w}" height="${h}" fill="${fill}" stroke="#222" stroke-width="1.5"/>`;
+    if (w > 64 && h > 34) {
+      zoneRects += `<text x="${x + w / 2}" y="${wallY + h / 2 - 4}" text-anchor="middle" font-size="13" font-weight="bold" fill="#222">${zone.use === "porch" ? "PORCH" : "OPEN DECK"}</text>`;
+      zoneRects += `<text x="${x + w / 2}" y="${wallY + h / 2 + 14}" text-anchor="middle" font-size="12" fill="#222">${fmt(zone.width)}</text>`;
+    }
+    if (zone.inBump && w > 40) {
+      zoneRects += `<text x="${x + w / 2}" y="${wallY + Math.max(4, zone.projection * scaleY) + 16}" text-anchor="middle" font-size="11" fill="#555">bump ${fmt(zone.projection)}</text>`;
+    }
+  });
+
+  const frontY = wallY + layout.projection * scaleY;
+  const dimY = frontY + 30;
+
+  container.innerHTML = `
+    <svg viewBox="0 0 ${widthPx} ${heightPx}" role="img" aria-label="Plan view">
+      <defs>
+        <pattern id="porchHatch" width="10" height="10" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+          <rect width="10" height="10" fill="#f7ead1"/>
+          <line x1="0" y1="0" x2="0" y2="10" stroke="#c9a86a" stroke-width="3"/>
+        </pattern>
+      </defs>
+      <rect x="${x0}" y="${wallY - 18}" width="${plotW}" height="16" fill="#b9b9b9" stroke="#222"/>
+      <text x="${x0 + plotW / 2}" y="${wallY - 24}" text-anchor="middle" font-size="12" fill="#333">HOUSE WALL</text>
+      ${zoneRects}
+      <line x1="${x0}" y1="${dimY}" x2="${x0 + plotW}" y2="${dimY}" stroke="#222" stroke-width="1"/>
+      <line x1="${x0}" y1="${dimY - 5}" x2="${x0}" y2="${dimY + 5}" stroke="#222"/>
+      <line x1="${x0 + plotW}" y1="${dimY - 5}" x2="${x0 + plotW}" y2="${dimY + 5}" stroke="#222"/>
+      <text x="${x0 + plotW / 2}" y="${dimY + 20}" text-anchor="middle" font-size="13" fill="#222">Total ${fmt(layout.totalWidth)}</text>
+      <line x1="${x0 + plotW + 22}" y1="${wallY}" x2="${x0 + plotW + 22}" y2="${frontY}" stroke="#222" stroke-width="1"/>
+      <line x1="${x0 + plotW + 17}" y1="${wallY}" x2="${x0 + plotW + 27}" y2="${wallY}" stroke="#222"/>
+      <line x1="${x0 + plotW + 17}" y1="${frontY}" x2="${x0 + plotW + 27}" y2="${frontY}" stroke="#222"/>
+      <text x="${x0 + plotW + 34}" y="${(wallY + frontY) / 2}" font-size="13" fill="#222">${fmt(layout.projection)}</text>
+      <line x1="${x0 + layout.porchStart * scaleX}" y1="${dimY + 26}" x2="${x0 + layout.porchEnd * scaleX}" y2="${dimY + 26}" stroke="#8a6d2f" stroke-width="1.5"/>
+      ${layout.type !== "open" ? `<text x="${x0 + (layout.porchStart + layout.porchEnd) / 2 * scaleX}" y="${dimY + 42}" text-anchor="middle" font-size="12" fill="#8a6d2f">Porch ${fmt(layout.porchWidth)}</text>` : ""}
+    </svg>`;
+}
+
+function renderLayoutZones(layout) {
+  const container = document.getElementById("layoutZones");
+  const openDisplay = document.getElementById("openWidthDisplay");
+  if (openDisplay) {
+    openDisplay.textContent = layout.type === "open"
+      ? formatFeetInchesFromFeet(layout.totalWidth)
+      : formatFeetInchesFromFeet(layout.openWidth);
+  }
+  if (!container) return;
+
+  if (!layout.zones.length) {
+    container.innerHTML = `<p class="small-note">No zones yet — enter a total width above 0'.</p>`;
+    return;
+  }
+
+  const rows = layout.zones.map((zone, index) => `
+    <tr>
+      <td>${index + 1}</td>
+      <td>${formatFeetInchesFromFeet(zone.start)} – ${formatFeetInchesFromFeet(zone.end)} from left end</td>
+      <td>${formatFeetInchesFromFeet(zone.width)}</td>
+      <td>${formatFeetInchesFromFeet(zone.projection)}</td>
+      <td>${zone.use === "porch" ? "Porch" : "Open deck"}${zone.inBump ? " (bump zone)" : ""}</td>
+    </tr>`).join("");
+
+  const warnings = [];
+  if (layout.bumpStraddlesBoundary) {
+    warnings.push("⚠ Bump-out straddles the deck/porch boundary — roof and floor lengths split at the boundary in each zone.");
+  }
+  if (layout.type === "deckPorch" && layout.porchWidth >= layout.totalWidth && layout.totalWidth > 0) {
+    warnings.push("⚠ Porch width equals total width — no open deck remains. Check the porch width.");
+  }
+
+  container.innerHTML = `
+    <table>
+      <thead><tr><th>Zone</th><th>Along House</th><th>Width</th><th>Projection</th><th>Use</th></tr></thead>
+      <tbody>${rows}</tbody>
+    </table>
+    ${warnings.map(text => `<p class="small-note">${escapeHtml(text)}</p>`).join("")}`;
+}
+
+function updateLayoutChrome() {
+  const layout = getProjectLayout();
+
+  const sideRow = document.getElementById("porchSideRow");
+  if (sideRow) sideRow.style.display = layout.type === "deckPorch" ? "" : "none";
+
+  const category = document.getElementById("porchRoofCategory");
+  if (category) category.style.display = layout.type === "open" ? "none" : "";
+
+  const roofType = getCheckedRadioValue("roofType", "houseAttached");
+  const ledgerFields = document.getElementById("roofLedgerFields");
+  if (ledgerFields) ledgerFields.style.display = roofType === "houseAttached" ? "" : "none";
+  const middleFields = document.getElementById("middleBeamFields");
+  if (middleFields) middleFields.style.display = roofType === "freestanding" ? "" : "none";
+
+  renderLayoutDiagram(layout);
+  renderLayoutZones(layout);
+  return layout;
+}
+
+function parseSegmentLengths(text) {
+  const raw = String(text || "").trim();
+  if (!raw) return null;
+  const parts = raw.split(",").map(part => part.trim()).filter(Boolean);
+  const lengths = [];
+  for (const part of parts) {
+    const match = part.match(/^(\d+(?:\.\d+)?)(?:\s*(?:'|-)\s*(\d+(?:\.\d+)?))?\s*(?:"|in|ft|')?$/);
+    if (!match) return null;
+    const inches = match[2] ? Number(match[2]) : 0;
+    if (inches >= 12) return null;
+    const length = Number(match[1]) + inches / 12;
+    if (!(length > 0)) return null;
+    lengths.push(length);
+  }
+  return lengths.length ? lengths : null;
+}
+
+function autoSegmentLengths(totalLength, maxBayFt = 8) {
+  if (!(totalLength > 0)) return [];
+  const bayCount = Math.max(1, Math.ceil(totalLength / maxBayFt));
+  return Array.from({ length: bayCount }, () => totalLength / bayCount);
+}
+
+function getPorchPitch() {
+  const selected = getValue("pitchSelect");
+  if (selected && selected !== "custom") {
+    const pitch = Number(selected);
+    if (pitch > 0) return { pitch, assumed: false, source: "dimensioned dropdown" };
+  }
+  if (selected === "custom") {
+    const custom = Number(getValue("pitchCustom"));
+    if (custom > 0) return { pitch: custom, assumed: true, source: "custom entry (verify against dimensioned slope)" };
+  }
+  return { pitch: PORCH_PITCH_PLACEHOLDER, assumed: true, source: `temporary ${PORCH_PITCH_PLACEHOLDER}/12 placeholder` };
+}
+
+function computePorchState(layout) {
+  const roofType = getCheckedRadioValue("roofType", "houseAttached");
+  const pitchInfo = getPorchPitch();
+  const porchWidth = layout.porchWidth;
+  const run = porchWidth / 2;
+  const rise = run * (pitchInfo.pitch / 12);
+  const slopeFactor = Math.sqrt(1 + (pitchInfo.pitch / 12) ** 2);
+  const lineLength = Math.sqrt(run * run + rise * rise);
+  const eaveOverhang = getFeetInchesValue("eaveOverhangFt", "eaveOverhangIn");
+  const gableOverhang = getFeetInchesValue("gableOverhangFt", "gableOverhangIn");
+  const lvlDepthIn = getNumber("lvlSize") || 11.875;
+  const lvlPly = Math.max(1, getNumber("lvlPly") || 2);
+  const ridgeSeatReductionFt = (lvlPly * 1.75 / 2) / 12;
+  const tailLength = eaveOverhang * slopeFactor;
+  const rafterCutLength = Math.max(0, lineLength + tailLength - ridgeSeatReductionFt);
+
+  const bearingLength = layout.projAtCentre;
+  const spacing = getNumber("rafterSpacingInches") || 16;
+  const estimatorPerSlope = bearingLength > 0
+    ? Math.floor((bearingLength * 12) / spacing) + 1
+    : 0;
+  const manualTotal = Math.max(0, Math.round(getNumber("manualRafterQty") || 0));
+  const rafterMode = getValue("rafterMode") || "estimator";
+  let commonRafters;
+  if (rafterMode === "manual" && manualTotal > 0) {
+    commonRafters = manualTotal;
+  } else {
+    commonRafters = estimatorPerSlope * 2;
+  }
+  const bargeQty = document.getElementById("bargePairEnabled")?.checked ? 2 : 0;
+  const totalRafters = commonRafters + bargeQty;
+
+  // Stepped side header: a bump touching a porch side edge shortens the run
+  // for rafters seated in the rear (bump-depth) portion on that side.
+  let reducedRafterQty = 0;
+  let reducedRafterCutLength = rafterCutLength;
+  const bumpTouchesPorchEdge = layout.bumpWidth > 0 && layout.bumpDepth > 0 && commonRafters > 0
+    && (Math.abs(layout.bumpStart - layout.porchStart) < 0.01
+      || Math.abs(layout.bumpEnd - layout.porchEnd) < 0.01);
+  if (bumpTouchesPorchEdge && rafterMode === "estimator") {
+    reducedRafterQty = Math.min(
+      estimatorPerSlope,
+      Math.max(1, Math.round((layout.bumpDepth * 12) / spacing))
+    );
+    const reducedRun = Math.max(0.5, run - layout.bumpDepth);
+    const reducedRise = reducedRun * (pitchInfo.pitch / 12);
+    reducedRafterCutLength = Math.max(
+      0,
+      Math.sqrt(reducedRun * reducedRun + reducedRise * reducedRise)
+        + eaveOverhang * slopeFactor
+        - ridgeSeatReductionFt
+    );
+  }
+
+  const ridgeOverride = getFeetInchesValue("ridgeLengthFt", "ridgeLengthIn");
+  const ridgeLength = ridgeOverride > 0 ? ridgeOverride : bearingLength + gableOverhang;
+
+  const bumpOverlapPorch = layout.bumpWidth > 0
+    ? Math.max(0, Math.min(layout.bumpEnd, layout.porchEnd) - Math.max(layout.bumpStart, layout.porchStart))
+    : 0;
+  const ledgerReturns = bumpOverlapPorch > 0
+    ? (bumpOverlapPorch >= layout.bumpWidth - 0.01 ? layout.bumpDepth * 2 : layout.bumpDepth)
+    : 0;
+  const ledgerOverride = getFeetInchesValue("roofLedgerLengthFt", "roofLedgerLengthIn");
+  const roofLedgerLength = ledgerOverride > 0 ? ledgerOverride : porchWidth + ledgerReturns;
+
+  const enteredRise = getFeetInchesValue("enteredRiseFt", "enteredRiseIn");
+
+  return {
+    roofType,
+    pitch: pitchInfo.pitch,
+    pitchAssumed: pitchInfo.assumed,
+    pitchSource: pitchInfo.source,
+    porchWidth,
+    run,
+    rise,
+    slopeFactor,
+    lineLength,
+    tailLength,
+    rafterCutLength,
+    bearingLength,
+    spacing,
+    estimatorPerSlope,
+    commonRafters,
+    bargeQty,
+    totalRafters,
+    reducedRafterQty,
+    reducedRafterCutLength,
+    bumpTouchesPorchEdge,
+    ridgeLength,
+    ridgeOverride,
+    roofLedgerLength,
+    enteredRise,
+    lvlDepthIn,
+    lvlPly,
+    eaveOverhang,
+    gableOverhang
+  };
+}
+
+function renderRafterViewer(state) {
+  const viewer = document.getElementById("rafterMathViewer");
+  if (!viewer) return;
+  const stockOptions = [8, 10, 12, 16, 18, 20];
+  const nextStock = stockOptions.find(length => length >= state.rafterCutLength);
+  const stockText = nextStock
+    ? `next standard stock ${nextStock}' (packer may combine cuts, e.g. 2 per longer board)`
+    : `over 20' — long-piece approval required`;
+  viewer.innerHTML = `
+    <strong>Rafter math:</strong>
+    run ${formatFeetInchesFromFeet(state.run)} · pitch ${state.pitch}/12 (${escapeHtml(state.pitchSource)}) ·
+    rise ${formatFeetInchesFromFeet(state.rise)} · line ${formatFeetInchesFromFeet(state.lineLength)} ·
+    tail ${formatFeetInchesFromFeet(state.tailLength)} · <strong>cut ${formatFeetInchesFromFeet(state.rafterCutLength)}</strong>
+    (${stockText}) ·
+    ${state.estimatorPerSlope} per slope × 2${state.bargeQty ? " + barge pair" : ""} = <strong>${state.totalRafters} rafters</strong>
+    ${state.reducedRafterQty ? `· incl. ${state.reducedRafterQty} shortened at stepped bump edge (${formatFeetInchesFromFeet(state.reducedRafterCutLength)})` : ""}.`;
+}
+
+function renderPorchApprovalPanel(longPieces, approved) {
+  const panel = document.getElementById("porchApprovalPanel");
+  if (!panel) return;
+  if (!longPieces.length) {
+    panel.innerHTML = "";
+    return;
+  }
+  if (approved) {
+    panel.innerHTML = `
+      <div class="approval-panel approved">
+        <h5>Porch Roof — Long Pieces Approved</h5>
+        <p>${longPieces.map(piece => `${escapeHtml(piece.label)} ${formatFeetInchesFromFeet(piece.length)}`).join(" · ")} included in the takeoff.</p>
+      </div>`;
+    return;
+  }
+  panel.innerHTML = `
+    <div class="approval-panel pending">
+      <h5>Porch Roof — Approval Required</h5>
+      <p>${longPieces.map(piece => `${escapeHtml(piece.label)} ${formatFeetInchesFromFeet(piece.length)}`).join(" · ")} exceeds 20 ft and is excluded until approved. Approve to include it (stock splices will be optimized by the packer).</p>
+      <button class="small-btn" type="button" onclick="approvePorchLongPieces()">Approve Long Porch Pieces</button>
+    </div>`;
+}
+
+function approvePorchLongPieces() {
+  if (currentPorchLongSignature) {
+    approvedPorchSignatures.long = currentPorchLongSignature;
+  }
+  calculate();
+}
+
+function calculatePorchRoof(items, cuts) {
+  const layout = getProjectLayout();
+  lastPorchState = null;
+  if (layout.type === "open") return;
+
+  const state = computePorchState(layout);
+  lastPorchState = state;
+  renderRafterViewer(state);
+
+  const D2 = { delivery: 2 };
+  const addNote = (item, qty, unit, notes) => addItem(items, "Math / Logic", item, qty, unit, notes, D2);
+  const addHardware = (item, qty, unit, notes) => addItem(items, "Hardware", item, qty, unit, notes, D2);
+
+  if (!(state.porchWidth > 0)) {
+    addNote("Porch roof warning", 1, "warning", "Porch width is 0 in Step 0 — enter a porch width to calculate the roof.");
+    return;
+  }
+
+  addNote(
+    "Porch roof type",
+    state.roofType === "freestanding" ? "Freestanding (no roof ledger)" : "House-attached (tie-back gable)",
+    "selection",
+    "Posts bear on the deck floor; no new footings or concrete in Delivery 2."
+  );
+  addNote(
+    "Roof pitch",
+    `${state.pitch}/12`,
+    "selection",
+    state.pitchAssumed
+      ? `Source: ${state.pitchSource}. Pick the dimensioned slope in 2.1 — see warning card WC-06.`
+      : "Source: dimensioned slope selected in 2.1."
+  );
+  if (state.enteredRise > 0 && Math.abs(state.enteredRise - state.rise) > 2 / 12) {
+    addNote(
+      "Rise cross-check warning",
+      1,
+      "warning",
+      `Entered rise ${formatFeetInchesFromFeet(state.enteredRise)} differs from pitch-derived rise ${formatFeetInchesFromFeet(state.rise)}. Pitch in 2.1 governs the takeoff.`
+    );
+  }
+
+  const headerSize = getValue("headerSize") || "2x8";
+  const headerPly = Math.max(1, getNumber("headerPly") || 2);
+  const headerDepthFt = (actualDepth[headerSize] || 7.25) / 12;
+  const lvlDepthFt = state.lvlDepthIn / 12;
+  const floorToHeaderUnder = getFeetInchesValue("floorToHeaderUnderFt", "floorToHeaderUnderIn");
+  const headerTopFt = floorToHeaderUnder + headerDepthFt;
+
+  // Post layout from segments (auto-split into <=8' bays when blank).
+  const frontSegments = parseSegmentLengths(document.getElementById("frontSegmentsText")?.value)
+    || autoSegmentLengths(state.porchWidth, 8);
+  const frontPostCount = frontSegments.length ? frontSegments.length + 1 : 0;
+  const sideProjection = layout.projection;
+  // Blank side segments = one span from house end to front corner (plan-set
+  // arrangement); enter segments (e.g. "7, 7") for intermediate side posts.
+  const sideSegments = parseSegmentLengths(document.getElementById("sideSegmentsText")?.value)
+    || (sideProjection > 0 ? [sideProjection] : []);
+  const sideIntermediatePosts = Math.max(0, sideSegments.length - 1) * 2;
+  const rearCornerPosts = 2;
+  const perimeterPostCount = frontPostCount + rearCornerPosts + sideIntermediatePosts;
+
+  const ridgeStubHeight = Math.max(0, state.rise - lvlDepthFt);
+  const tieBackHeight = Math.max(0, headerTopFt + state.rise - lvlDepthFt);
+  const rearCentrePostEnabled = state.roofType === "freestanding"
+    && Boolean(document.getElementById("rearCentrePostEnabled")?.checked);
+  const porchPostSize = getValue("porchPostSize") || "4x4";
+  const deckBearingPosts = perimeterPostCount + (state.roofType === "houseAttached" ? 1 : 0);
+  const ridgePostConnections = 1 + (state.roofType === "houseAttached" || rearCentrePostEnabled ? 1 : 0);
+
+  const postViewer = document.getElementById("porchPostViewer");
+  if (postViewer) {
+    postViewer.innerHTML = `
+      <strong>Roof posts:</strong> front ${frontPostCount} (bays ${frontSegments.map(seg => formatFeetInchesFromFeet(seg)).join(", ") || "—"})
+      + rear corners ${rearCornerPosts}${sideIntermediatePosts ? ` + side intermediates ${sideIntermediatePosts}` : ""}
+      = ${perimeterPostCount} perimeter @ ${formatFeetInchesFromFeet(floorToHeaderUnder)} ·
+      front ridge post on header @ ${formatFeetInchesFromFeet(ridgeStubHeight)} ·
+      ${state.roofType === "houseAttached"
+        ? `tie-back post @ ${formatFeetInchesFromFeet(tieBackHeight)} (BC40Z on deck frame, secured to band board)`
+        : rearCentrePostEnabled
+          ? `rear ridge post on middle beam @ ${formatFeetInchesFromFeet(ridgeStubHeight)}`
+          : "no rear ridge post (ridge bears on middle beam — WC-02)"}.`;
+  }
+
+  addNote(
+    "Porch support layout",
+    perimeterPostCount,
+    "perimeter posts",
+    `Front segments: ${frontSegments.map(seg => formatFeetInchesFromFeet(seg)).join(", ")}. Heights measured above deck floor.`
+  );
+  if (ridgeStubHeight <= 0.25 && state.rise > 0) {
+    addNote(
+      "Ridge post warning",
+      1,
+      "warning",
+      `Ridge stub height ${formatFeetInchesFromFeet(ridgeStubHeight)} is very short — check rise vs LVL depth (${formatFeetInchesFromFeet(lvlDepthFt)}).`
+    );
+  }
+
+  // Cross-checks against the manual deck sections (warnings only).
+  const ledgerSections = getLedgerSections();
+  const ledgerTotal = ledgerSections.reduce((sum, section) => sum + section.length, 0);
+  if (ledgerSections.length && layout.totalWidth > 0 && Math.abs(ledgerTotal - layout.totalWidth) > 1 / 12) {
+    addNote(
+      "Layout cross-check warning",
+      1,
+      "warning",
+      `Ledger sections total ${formatFeetInchesFromFeet(ledgerTotal)} but Step 0 total width is ${formatFeetInchesFromFeet(layout.totalWidth)}. One of them does not match the plans.`
+    );
+  }
+  if (layout.bumpStraddlesBoundary) {
+    addNote(
+      "Bump-out at transition",
+      1,
+      "note",
+      "Bump-out straddles the deck/porch boundary; zone projections in Step 0 govern each side."
+    );
+  }
+
+  // ---- Cut descriptors; pieces over 20 ft sit behind one approval panel. ----
+  const descriptors = [];
+  const pushCut = (label, size, length, qty, source, options = {}) => {
+    if (length > 0 && qty > 0) descriptors.push({ label, size, length, qty, source, options });
+  };
+
+  const roofLedgerSize = getValue("roofLedgerSize") || "2x12";
+  if (state.roofType === "houseAttached") {
+    pushCut("Roof ledger", roofLedgerSize, state.roofLedgerLength, 1, "Porch roof ledger", {
+      workPhase: "Porch Roof Ledger", optimizationGroup: "Porch Roof Ledger", delivery: 2, forceSinglePiece: true
+    });
+  }
+
+  const lvlDepthLabel = state.lvlDepthIn === 11.875 ? "11-7/8" : String(state.lvlDepthIn).replace(".0", "");
+  const lvlMaxStock = getNumber("lvlMaxStock") || 20;
+  const lvlStockLengths = LVL_STOCK_LENGTHS.filter(length => length <= lvlMaxStock);
+  pushCut(
+    "LVL ridge beam",
+    `1-3/4 x ${lvlDepthLabel} LVL`,
+    state.ridgeLength,
+    state.lvlPly,
+    "Porch LVL ridge beam",
+    {
+      workPhase: "Porch Roof Ridge", optimizationGroup: "Porch Roof Ridge", delivery: 2,
+      materialLabel: `1-3/4" x ${lvlDepthLabel}" LVL`, forceSinglePiece: true,
+      packingStockLengths: lvlStockLengths, singleStockLengths: lvlStockLengths
+    }
+  );
+
+  const leftEdgeProj = layoutProjectionAt(layout, layout.porchStart + 0.001);
+  const rightEdgeProj = layoutProjectionAt(layout, Math.max(layout.porchStart, layout.porchEnd - 0.001));
+  pushCut("Front header", headerSize, state.porchWidth, headerPly, "Porch front header", {
+    workPhase: "Porch Roof Headers", optimizationGroup: "Porch Roof Headers", delivery: 2
+  });
+  pushCut("Side header (left)", headerSize, leftEdgeProj, headerPly, "Porch side header left", {
+    workPhase: "Porch Roof Headers", optimizationGroup: "Porch Roof Headers", delivery: 2
+  });
+  pushCut("Side header (right)", headerSize, rightEdgeProj, headerPly, "Porch side header right", {
+    workPhase: "Porch Roof Headers", optimizationGroup: "Porch Roof Headers", delivery: 2
+  });
+
+  if (state.roofType === "freestanding") {
+    const middleSize = getValue("middleBeamSize") || "2x8";
+    const middlePly = Math.max(1, getNumber("middleBeamPly") || 2);
+    pushCut("Middle (rear cross) beam", middleSize, state.porchWidth, middlePly, "Porch middle beam", {
+      workPhase: "Porch Roof Headers", optimizationGroup: "Porch Roof Middle Beam", delivery: 2
+    });
+  }
+
+  const postOptions = {
+    workPhase: "Porch Roof Posts", optimizationGroup: "Porch Roof Posts", delivery: 2,
+    packingStockLengths: postPackingStockLengths
+  };
+  pushCut("Perimeter roof posts", porchPostSize, floorToHeaderUnder, perimeterPostCount, "Porch perimeter posts", postOptions);
+  if (ridgeStubHeight > 0) {
+    pushCut("Front ridge post", porchPostSize, ridgeStubHeight, 1, "Porch front ridge post", postOptions);
+  }
+  if (state.roofType === "houseAttached" && tieBackHeight > 0) {
+    pushCut("Tie-back post", porchPostSize, tieBackHeight, 1, "Porch tie-back post", postOptions);
+  }
+  if (rearCentrePostEnabled && ridgeStubHeight > 0) {
+    pushCut("Rear ridge post", porchPostSize, ridgeStubHeight, 1, "Porch rear ridge post", postOptions);
+  }
+
+  const rafterOptions = {
+    workPhase: "Porch Roof Rafters", optimizationGroup: "Porch Roof Rafters", delivery: 2
+  };
+  const mainRafterQty = Math.max(0, state.commonRafters - state.reducedRafterQty);
+  pushCut("Rafters", getValue("rafterSize") || "2x8", state.rafterCutLength, mainRafterQty + state.bargeQty, "Porch rafters", rafterOptions);
+  if (state.reducedRafterQty > 0) {
+    pushCut("Rafters (stepped bump edge)", getValue("rafterSize") || "2x8", state.reducedRafterCutLength, state.reducedRafterQty, "Porch rafters stepped", rafterOptions);
+  }
+
+  const fasciaIncluded = getValue("roofFasciaScope") === "include";
+  if (fasciaIncluded) {
+    const bargeLength = state.lineLength + state.tailLength;
+    const eaveLength = state.bearingLength + state.gableOverhang;
+    const fasciaSize = getValue("rafterSize") || "2x8";
+    pushCut("Roof fascia (barge)", fasciaSize, bargeLength, 2, "Porch roof fascia barge", {
+      workPhase: "Porch Roof Fascia", optimizationGroup: "Porch Roof Fascia", delivery: 2
+    });
+    pushCut("Roof fascia (eave)", fasciaSize, eaveLength, 2, "Porch roof fascia eave", {
+      workPhase: "Porch Roof Fascia", optimizationGroup: "Porch Roof Fascia", delivery: 2
+    });
+  }
+
+  if (document.getElementById("gableInfillEnabled")?.checked && state.porchWidth > 0 && state.rise > 0) {
+    const infillSpacing = state.spacing;
+    const studCount = Math.max(0, Math.floor((state.porchWidth * 12) / infillSpacing) - 1);
+    for (let i = 1; i <= studCount; i++) {
+      const xFromCentre = Math.abs((i * infillSpacing) / 12 - state.run);
+      const height = Math.max(0.25, state.rise * (1 - xFromCentre / Math.max(state.run, 0.01)));
+      pushCut("Gable infill stud", "2x4", height, 1, "Porch gable infill stud", {
+        workPhase: "Porch Roof Gable", optimizationGroup: "Porch Roof Gable", delivery: 2
+      });
+    }
+  }
+
+  const longPieces = descriptors.filter(descriptor => descriptor.length > 20);
+  currentPorchLongSignature = JSON.stringify(longPieces.map(piece => ({
+    label: piece.label, inches: feetToInchesTotal(piece.length), qty: piece.qty
+  })));
+  const longApproved = !longPieces.length
+    || approvedPorchSignatures.long === currentPorchLongSignature;
+  renderPorchApprovalPanel(longPieces, longApproved);
+
+  descriptors.forEach(descriptor => {
+    if (descriptor.length > 20 && !longApproved) return;
+    const { forceSinglePiece, ...cutOptions } = descriptor.options;
+    addCut(
+      cuts,
+      descriptor.size,
+      descriptor.length,
+      descriptor.qty,
+      descriptor.source,
+      Boolean(forceSinglePiece),
+      cutOptions
+    );
+  });
+  if (longPieces.length && !longApproved) {
+    addNote(
+      "Porch long pieces pending approval",
+      longPieces.length,
+      "note",
+      `${longPieces.map(piece => `${piece.label} ${formatFeetInchesFromFeet(piece.length)}`).join(" · ")} excluded until approved in 2.6.`
+    );
+  }
+
+  // ---- Roof ledger hardware (house-attached only) ----
+  if (state.roofType === "houseAttached") {
+    const roofLagSpacing = getNumber("roofLagSpacingInches") || 12;
+    const lagQty = calculateLagHardwareForLedger(state.roofLedgerLength, roofLagSpacing);
+    addHardware(`1/2" x 5" Galvanized Hex Lag Bolt`, lagQty, "pcs",
+      `Roof ledger ${formatFeetInchesFromFeet(state.roofLedgerLength)}: 1 every ${roofLagSpacing} inches + 2 end fasteners per segment.`);
+    addHardware(`1/2" Galvanized Washer`, lagQty, "pcs", "One washer per roof ledger lag screw.");
+    const zQty = calculateZFlashingPieces(state.roofLedgerLength);
+    addItem(items, "PVC/Vinyl", `8' Z flashing`, zQty, "pieces",
+      `Covers ${formatFeetInchesFromFeet(state.roofLedgerLength)} of roof ledger.`, D2);
+  }
+
+  // ---- Rafter hardware ----
+  if (state.totalRafters > 0) {
+    const lruNailsPerRafter = PORCH_NAIL_DEFAULTS.lru28zHeaderNails + PORCH_NAIL_DEFAULTS.lru28zJoistNails;
+    addHardware("Simpson LRU28Z Rafter Hanger", state.totalRafters, "pcs",
+      `At LVL ridge beam, one per rafter (${state.lvlPly}-ply ridge). Nail count is a WC-05 default.`);
+    addHardware(`3" connector nails`, state.totalRafters * lruNailsPerRafter, "pcs",
+      `LRU28Z: ${PORCH_NAIL_DEFAULTS.lru28zHeaderNails} header + ${PORCH_NAIL_DEFAULTS.lru28zJoistNails} joist nails each (WC-05 default; 0.148" x 3").`);
+    addHardware("Simpson H1Z Hurricane Tie", state.totalRafters, "pcs",
+      "At header, one per rafter foot (WC-05 default fasteners).");
+    addHardware(`1.5" connector nails`, state.totalRafters * PORCH_NAIL_DEFAULTS.h1zNailsEach, "pcs",
+      `H1Z: ${PORCH_NAIL_DEFAULTS.h1zNailsEach} x 8d common nails each (6 rafter + 4 plate).`);
+  }
+
+  // ---- Post hardware ----
+  const strapPostCount = perimeterPostCount + (state.roofType === "houseAttached" ? 1 : 0);
+  if (strapPostCount > 0) {
+    addHardware("Simpson MSTA15Z Strap Tie", strapPostCount * 2, "pcs",
+      "One strap at each end (top and bottom) of each perimeter/tie-back post.");
+    addHardware(`2.5" connector nails`, strapPostCount * 2 * PORCH_NAIL_DEFAULTS.msta15zNailsEach, "pcs",
+      `MSTA15Z: ${PORCH_NAIL_DEFAULTS.msta15zNailsEach} x 0.148" x 2-1/2" nails each (WC-05 default).`);
+  }
+  if (deckBearingPosts > 0) {
+    addHardware("Simpson BC40Z Post Base", deckBearingPosts, "pcs",
+      "Post base on deck frame, one per deck-bearing roof post.");
+    addHardware(`16d common nails`, deckBearingPosts * PORCH_NAIL_DEFAULTS.bc40zNailsEach, "pcs",
+      `BC40Z: 16d HDG nails, fill all holes — default ${PORCH_NAIL_DEFAULTS.bc40zNailsEach} per base (WC-05 verify).`);
+  }
+  if (ridgePostConnections > 0) {
+    addHardware("Simpson LPC4Z Post Cap", ridgePostConnections, "pairs",
+      "Ridge post tops (LPC installs in pairs; one pair per ridge-post connection).");
+    addHardware(`1.5" connector nails`, ridgePostConnections * PORCH_NAIL_DEFAULTS.lpc4zNailsPerConnection, "pcs",
+      `LPC4Z: ${PORCH_NAIL_DEFAULTS.lpc4zNailsPerConnection} fasteners per connection (WC-05 default).`);
+  }
+  if (perimeterPostCount > 0) {
+    addItem(items, "PVC/Vinyl", `4x4 Vinyl Post Sleeve`, perimeterPostCount, "pieces",
+      "White vinyl sleeve over perimeter roof posts (per material schedule).", D2);
+  }
+
+  // ---- Fascia screws (only when fascia is in our scope, WC-01) ----
+  if (fasciaIncluded) {
+    const fasciaLf = 2 * (state.lineLength + state.tailLength)
+      + 2 * (state.bearingLength + state.gableOverhang);
+    const fasciaScrews = Math.ceil((fasciaLf * 12) / 12) * 2;
+    addHardware(`#8 x 2" Fascia Screws`, fasciaScrews, "pcs",
+      `Roof fascia: 2 screws every 12" over ${formatFeetInchesFromFeet(fasciaLf)} (barge + eaves).`);
+  }
+
+  const excluded = state.roofType === "houseAttached"
+    ? "Roof sheathing OSB/T1-11 (incl. exposed ceiling layer), tie-back T1-11 finish, screens/screen framing, underlayment, shingles/metal, gutters, house tie-in flashing beyond ledger Z-flashing."
+    : "Roof sheathing OSB/T1-11 (incl. exposed ceiling layer), screens/screen framing, underlayment, shingles/metal, gutters.";
+  addNote(
+    "Crew-supplied / excluded (reference only)",
+    1,
+    "note",
+    excluded + (fasciaIncluded
+      ? " Roof fascia is included in Delivery 2 per WC-01 toggle."
+      : " Roof fascia is crew-supplied per WC-01.")
+  );
+
+  const unconfirmed = getWarningCardDefs(layout, state)
+    .filter(def => !warningConfirmed[def.id])
+    .map(def => def.title);
+  if (unconfirmed.length) {
+    addNote(
+      "Assumed defaults in use — verify (warning cards)",
+      1,
+      "note",
+      `Unconfirmed: ${unconfirmed.join("; ")}. See warning cards in Category 2.`
+    );
+  }
+}
+
+function getWarningCardDefs(layout, state) {
+  const defs = [];
+  if (!layout || layout.type === "open") return defs;
+
+  const fasciaScope = getValue("roofFasciaScope") || "crew";
+  defs.push({
+    id: "WC-01",
+    title: "Roof fascia scope",
+    defaultText: fasciaScope === "include"
+      ? "Roof fascia IS included in Delivery 2 (barge + eaves at rafter tails)."
+      : "Roof fascia is NOT in our deliveries — the roofing/gutter crew supplies it. We supply framing only.",
+    why: "Assumed from the framing-only scope. Fascia is often crew scope but varies by contract — tell us if it is ours.",
+    controlHtml: `
+      <label>Roof fascia:
+        <select id="wcFasciaScope" onchange="setWarningControl('WC-01', 'fascia', this.value)">
+          <option value="crew" ${fasciaScope !== "include" ? "selected" : ""}>Crew-supplied (default)</option>
+          <option value="include" ${fasciaScope === "include" ? "selected" : ""}>Include in Delivery 2</option>
+        </select>
+      </label>`
+  });
+
+  if (state && state.roofType === "freestanding") {
+    const rearPost = Boolean(document.getElementById("rearCentrePostEnabled")?.checked);
+    defs.push({
+      id: "WC-02",
+      title: "Freestanding middle beam",
+      defaultText: rearPost
+        ? "The rear ridge end is carried by a post standing on the middle (rear cross) beam between the rear posts."
+        : "The rear ridge end bears directly on the middle beam (no rear centre post).",
+      why: "Assumed arrangement for a roof with no house ledger: side beams on posts plus a middle beam pointing the load back to the posts.",
+      controlHtml: `
+        <label class="checkbox-label">
+          <input type="checkbox" id="wcRearCentrePost" ${rearPost ? "checked" : ""}
+            onchange="setWarningControl('WC-02', 'rearPost', this.checked)">
+          Rear ridge post on middle beam
+        </label>`
+    });
+  }
+
+  if (state && state.roofType === "houseAttached") {
+    defs.push({
+      id: "WC-03",
+      title: "Tie-back post base",
+      defaultText: "The tie-back post bears on the deck frame with a BC40Z base and is secured to the house band board.",
+      why: "Both conditions are called out on the example plans (A2/A3). The post must land on a beam or blocking — check at layout.",
+      controlHtml: ""
+    });
+  }
+
+  const lvlMax = getNumber("lvlMaxStock") || 20;
+  defs.push({
+    id: "WC-04",
+    title: "LVL stock lengths",
+    defaultText: `LVL is stocked in even lengths up to ${lvlMax}' (8'–20' + 24' list). Ridge pieces over ${lvlMax}' splice with approval in 2.6.`,
+    why: "Supplier-listed stock for 1-3/4\" LVL. Tell us if your yard stocks different lengths.",
+    controlHtml: `
+      <label>Max stocked LVL:
+        <select id="wcLvlMaxStock" onchange="setWarningControl('WC-04', 'lvlMax', this.value)">
+          ${[16, 18, 20, 24].map(len => `<option value="${len}" ${len === lvlMax ? "selected" : ""}>${len}'</option>`).join("")}
+        </select>
+      </label>`
+  });
+
+  defs.push({
+    id: "WC-05",
+    title: "Connector nail counts",
+    defaultText: "Nail counts are catalog defaults: LRU28Z 6 header + 5 joist, H1Z 10, MSTA15Z 12, BC40Z 16d fill-holes, LPC 16 per connection.",
+    why: "Sourced from Simpson catalog tables/listings. Verify against the current Simpson catalog before ordering.",
+    controlHtml: ""
+  });
+
+  if (state && state.pitchAssumed) {
+    defs.push({
+      id: "WC-06",
+      title: "Roof pitch not confirmed",
+      defaultText: `Pitch in use: ${state.pitch}/12 (${state.pitchSource}). Rafter lengths depend on this value.`,
+      why: "Pick the dimensioned slope from the plans in the dropdown in 2.1 (or a custom rise/12). The 6/12 placeholder is only a starting value.",
+      controlHtml: ""
+    });
+  }
+
+  return defs;
+}
+
+function warningCardHtml(def) {
+  const confirmed = Boolean(warningConfirmed[def.id]);
+  if (confirmed) {
+    return `
+      <div class="warning-card confirmed" id="card-${def.id}">
+        <h4>✓ ${escapeHtml(def.id)} — ${escapeHtml(def.title)} confirmed</h4>
+        <label class="checkbox-label" style="display:inline-flex;">
+          <input type="checkbox" id="wcConfirm_${def.id}" onchange="setWarningConfirmed('${def.id}')"> Confirmed
+        </label>
+      </div>`;
+  }
+  return `
+    <div class="warning-card" id="card-${def.id}">
+      <h4>⚠ ${escapeHtml(def.id)} — ${escapeHtml(def.title)} (assumed default)</h4>
+      <p><strong>Default in use:</strong> ${escapeHtml(def.defaultText)}</p>
+      <p class="warning-why">${escapeHtml(def.why)}</p>
+      <div class="warning-controls">
+        ${def.controlHtml}
+        <label class="checkbox-label">
+          <input type="checkbox" id="wcConfirm_${def.id}" onchange="setWarningConfirmed('${def.id}')"> ✓ Client confirmed
+        </label>
+      </div>
+    </div>`;
+}
+
+function setWarningConfirmed(id) {
+  const el = document.getElementById(`wcConfirm_${id}`);
+  if (el?.checked) warningConfirmed[id] = true;
+  else delete warningConfirmed[id];
+  calculate();
+}
+
+function setWarningControl(cardId, kind, value) {
+  if (kind === "fascia") setInputValue("roofFasciaScope", value);
+  if (kind === "lvlMax") setInputValue("lvlMaxStock", value);
+  if (kind === "rearPost") {
+    const el = document.getElementById("rearCentrePostEnabled");
+    if (el) el.checked = Boolean(value);
+  }
+  delete warningConfirmed[cardId];
+  calculate();
+}
+
+function renderWarningCards(layout, state) {
+  const porchContainer = document.getElementById("porchWarningCards");
+  const lateralContainer = document.getElementById("lateralWarningCard");
+
+  const defs = getWarningCardDefs(layout, state);
+  const unconfirmed = defs.filter(def => !warningConfirmed[def.id]);
+  if (porchContainer) {
+    porchContainer.innerHTML = layout.type === "open"
+      ? ""
+      : `${unconfirmed.length > 1 ? `<div class="warning-summary">⚠ ${unconfirmed.length} assumed defaults in use — review the cards below. Non-blocking: the takeoff is complete, but please confirm or change each assumption.</div>` : ""}
+         ${defs.map(warningCardHtml).join("")}`;
+  }
+
+  if (lateralContainer) {
+    const latEl = document.getElementById("lateralTiesEnabled");
+    if (!latEl?.checked) {
+      lateralContainer.innerHTML = "";
+    } else {
+      const load = getNumber("lateralLoadLb") || 3000;
+      const tieType = getValue("lateralTieType") || "dtt1z";
+      let text;
+      if (tieType === "engineer") {
+        text = `Engineer-specified lateral ties: ${Math.max(1, getNumber("lateralManualQty") || 1)} x ${getValue("lateralManualModel") || "specified model"} for ${load} lb.`;
+      } else {
+        const spec = LATERAL_TIE_RATINGS[tieType] || LATERAL_TIE_RATINGS.dtt1z;
+        const qty = Math.max(1, Math.ceil(load / spec.ratingLb));
+        text = `${load} lb deck-ledger lateral ties: ${qty} x ${spec.model} (${spec.ratingLb} lb ea).` +
+          (tieType === "dtt2z" ? " DTT2Z needs an unfinished ceiling and access inside the home." : "");
+      }
+      const def = {
+        id: "WC-07",
+        title: "Deck ledger lateral ties",
+        defaultText: text,
+        why: "3,000 lb total unless an engineer specs otherwise (IRC deck lateral connections). Change in the settings above.",
+        controlHtml: ""
+      };
+      lateralContainer.innerHTML = warningCardHtml(def);
+    }
+  }
+}
+
+function applyContractorDefaults() {
+  setInputValue("lagSpacingInches", "12");
+  const latEl = document.getElementById("lateralTiesEnabled");
+  if (latEl) latEl.checked = true;
+  setInputValue("lateralLoadLb", "3000");
+  setInputValue("lateralTieType", "dtt1z");
+
+  document.querySelectorAll('[id^="beamPostConnection_"]').forEach(el => { el.value = "through"; });
+  document.querySelectorAll('[id^="joistSpacing_"]').forEach(el => {
+    if (Array.from(el.options).some(option => option.value === "12")) el.value = "12";
+  });
+
+  setRadioChecked("roofTypeHouse");
+  setInputValue("rafterSize", "2x8");
+  setInputValue("rafterSpacingInches", "16");
+  setInputValue("roofLedgerSize", "2x12");
+  setInputValue("roofLagSpacingInches", "12");
+  setInputValue("lvlSize", "11.875");
+  setInputValue("lvlPly", "2");
+  setInputValue("lvlMaxStock", "20");
+  setInputValue("headerSize", "2x8");
+  setInputValue("headerPly", "2");
+  setInputValue("floorToHeaderUnderFt", "6");
+  setInputValue("floorToHeaderUnderIn", "6");
+  setInputValue("middleBeamSize", "2x8");
+  setInputValue("middleBeamPly", "2");
+  setInputValue("roofFasciaScope", "crew");
+  calculate();
+}
+
+function loadPorchExample() {
+  applyContractorDefaults();
+
+  setRadioChecked("layoutTypeDeckPorch");
+  setRadioChecked("porchSideLeft");
+  setInputValue("totalWidthFt", "26");
+  setInputValue("totalWidthIn", "0");
+  setInputValue("projectionFt", "14");
+  setInputValue("projectionIn", "0");
+  setInputValue("porchWidthFt", "16");
+  setInputValue("porchWidthIn", "0");
+  setInputValue("bumpType", "none");
+
+  setRadioChecked("roofTypeHouse");
+  setInputValue("pitchSelect", "custom");
+  setInputValue("pitchCustom", "4.5");
+  setInputValue("eaveOverhangFt", "0");
+  setInputValue("eaveOverhangIn", "9");
+  setInputValue("gableOverhangFt", "1");
+  setInputValue("gableOverhangIn", "0");
+  setInputValue("ridgeLengthFt", "20");
+  setInputValue("ridgeLengthIn", "0");
+  setInputValue("frontSegmentsText", "8, 8");
+  setInputValue("sideSegmentsText", "");
+  calculate();
+}
 function calculate() {
   const items = [];
   const cuts = [];
   const sectionDetails = [];
   stairTakeoffDebugRows = [];
+  const currentLayout = updateLayoutChrome();
 
   const sections = [
     {
@@ -7768,6 +8870,10 @@ function calculate() {
     {
       containerId: "sectionMaterialsStairs",
       calculate: calculateStairs
+    },
+    {
+      containerId: "sectionMaterialsPorchRoof",
+      calculate: calculatePorchRoof
     }
   ];
 
@@ -7807,6 +8913,7 @@ function calculate() {
   );
 
   renderStairDebug(stairTakeoffDebugRows);
+  renderWarningCards(currentLayout, lastPorchState);
   renderResults(items, sectionDetails);
   scheduleProjectAutosave();
 }
@@ -7887,12 +8994,14 @@ function consolidateItems(items) {
     const bucket = item.bucket || "Misc";
     if (!grouped[bucket]) grouped[bucket] = {};
 
-    const key = `${item.item}|${item.unit}`;
+    const delivery = item.delivery || 1;
+    const key = `${delivery}|${item.item}|${item.unit}`;
     if (!grouped[bucket][key]) {
       grouped[bucket][key] = {
         item: item.item,
         qty: 0,
         unit: item.unit,
+        delivery,
         notes: []
       };
     }
@@ -7950,7 +9059,8 @@ function getSectionDisplayName(containerId) {
     sectionMaterialsCompositeDecking: "Composite Decking",
     sectionMaterialsFascia: "Deck Fascia",
     sectionMaterialsRailing: "Railing",
-    sectionMaterialsStairs: "Stairs"
+    sectionMaterialsStairs: "Stairs",
+    sectionMaterialsPorchRoof: "Porch Roof"
   };
 
   return names[containerId] || containerId;
@@ -8081,8 +9191,106 @@ function renderApprovalStatusSection() {
   `;
 }
 
+function renderPurchaseBucketGroups(grouped, delivery) {
+  const purchaseBuckets = [
+    "Lumber",
+    "Composite Decking",
+    "PVC/Vinyl",
+    "PVC / Composite Trim",
+    "Hardware",
+    "Misc"
+  ];
+
+  let html = "";
+
+  purchaseBuckets.forEach(bucket => {
+    const rows = Object.values(grouped[bucket] || {})
+      .filter(row => (row.delivery || 1) === delivery);
+    if (!rows.length) return;
+
+    html += `
+      <div class="purchase-summary-group">
+        <h3>${bucket}</h3>
+    `;
+
+    if (bucket === "PVC/Vinyl") {
+      const subsectionOrder = [
+        "Railing",
+        "Deck Fascia",
+        "Stair Fascia",
+        "Other PVC / Vinyl"
+      ];
+
+      subsectionOrder.forEach(subsection => {
+        const matchingRows = rows.filter(
+          row => inferPvcVinylSubcategory(row.item) === subsection
+        );
+
+        if (!matchingRows.length) return;
+
+        html += `
+          <div class="purchase-summary-subsection">
+            <h4>${subsection}</h4>
+            ${renderPurchaseOnlyTable(matchingRows)}
+          </div>
+        `;
+      });
+    } else if (bucket === "Hardware") {
+      const subsectionOrder = [
+        "Lag Bolts, Washers & Nuts",
+        "Nails, Screws & Plugs",
+        "Hangers & Other Connectors"
+      ];
+
+      subsectionOrder.forEach(subsection => {
+        const matchingRows = rows.filter(
+          row => inferHardwareSubcategory(row.item) === subsection
+        );
+
+        if (!matchingRows.length) return;
+
+        html += `
+          <div class="purchase-summary-subsection">
+            <h4>${subsection}</h4>
+            ${renderPurchaseOnlyTable(matchingRows)}
+          </div>
+        `;
+      });
+    } else {
+      html += renderPurchaseOnlyTable(rows);
+    }
+
+    html += `</div>`;
+  });
+
+  return html;
+}
+
+function renderPurchaseSummarySplit(grouped) {
+  let html = `
+    <section class="takeoff-primary-section purchase-summary">
+      <div class="takeoff-section-heading">
+        <span class="takeoff-section-number">1</span>
+        <div>
+          <h2>Purchase Summary</h2>
+          <p>Consolidated quantities for ordering, split by delivery. Calculation notes are intentionally omitted.</p>
+        </div>
+      </div>
+      <h3 class="delivery-heading">Delivery 1 — Deck, Floor &amp; Finish</h3>
+  `;
+
+  html += renderPurchaseBucketGroups(grouped, 1);
+  html += `<h3 class="delivery-heading delivery-2-heading">Delivery 2 — Porch Roof Framing</h3>`;
+  html += renderPurchaseBucketGroups(grouped, 2);
+  html += `</section>`;
+  return html;
+}
+
 function renderPurchaseSummary(items) {
   const { grouped } = consolidateItems(items);
+  if (items.some(item => (item.delivery || 1) === 2)) {
+    return renderPurchaseSummarySplit(grouped);
+  }
   const purchaseBuckets = [
     "Lumber",
     "Composite Decking",
@@ -8937,7 +10145,7 @@ function initializeDefaultProject(config = defaultProjectConfiguration) {
 const PROJECT_LIBRARY_KEY = "deckTakeoff.projects.v1";
 const PROJECT_AUTOSAVE_KEY = "deckTakeoff.autosave.v1";
 const PROJECT_FORMAT = "deck-takeoff-project";
-const PROJECT_FORMAT_VERSION = 1;
+const PROJECT_FORMAT_VERSION = 2;
 
 let currentProjectName = "";
 let projectAutosaveTimer = null;
@@ -9105,6 +10313,8 @@ function captureProjectState() {
       stairRailShare: approvedStairRailShareSignature
     },
     laserOffsets: { ...supportPostLaserOffsets },
+    warningConfirmed: { ...warningConfirmed },
+    porchApprovals: { ...approvedPorchSignatures },
     stairSharedPostIds: Array.from(connectedSharedStairPostIds),
     takeoffFingerprint: computeTakeoffFingerprint()
   };
@@ -9150,6 +10360,8 @@ function restoreProjectApprovals(data) {
   approvedFasciaStockSignature = approvals.fasciaStock || null;
   approvedStairRailShareSignature = approvals.stairRailShare || null;
   replaceObjectState(supportPostLaserOffsets, data.laserOffsets);
+  replaceObjectState(warningConfirmed, data.warningConfirmed);
+  replaceObjectState(approvedPorchSignatures, data.porchApprovals);
   connectedSharedStairPostIds.clear();
   (Array.isArray(data.stairSharedPostIds) ? data.stairSharedPostIds : []).forEach(key => {
     connectedSharedStairPostIds.add(String(key));
@@ -9173,6 +10385,10 @@ function resetProjectTransientState() {
   approvedStairRailShareSignature = null;
   connectedSharedStairPostIds.clear();
   clearObjectState(supportPostLaserOffsets);
+  clearObjectState(warningConfirmed);
+  clearObjectState(approvedPorchSignatures);
+  currentPorchLongSignature = "";
+  lastPorchState = null;
 }
 
 function restoreProjectState(data) {

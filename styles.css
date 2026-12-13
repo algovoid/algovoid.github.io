@@ -1425,4 +1425,181 @@ button:disabled {
     color: #111;
     text-decoration: none;
   }
+
+  .delivery-2-heading {
+    break-before: page;
+  }
+}
+
+/* --- Project layout (Step 0), porch roof (Category 2), warning cards --- */
+.layout-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(180px, 1fr));
+  gap: 16px;
+  margin: 14px 0;
+}
+
+.layout-card {
+  display: block;
+  border: 2px solid #cfcfcf;
+  border-radius: 12px;
+  padding: 12px 14px;
+  cursor: pointer;
+  background: #fafafa;
+}
+
+.layout-card:has(input:checked) {
+  border-color: #111;
+  background: #f0f0f0;
+  box-shadow: 0 2px 10px rgba(0,0,0,.10);
+}
+
+.layout-card input {
+  width: auto;
+  margin-right: 8px;
+}
+
+.layout-card small {
+  display: block;
+  color: #555;
+  margin-top: 4px;
+}
+
+.radio-inline {
+  display: flex;
+  gap: 18px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.radio-inline input {
+  width: auto;
+  margin-right: 6px;
+}
+
+.radio-stack {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.checkbox-label {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  cursor: pointer;
+}
+
+.checkbox-label input {
+  width: auto;
+  margin-top: 3px;
+}
+
+.derived-value {
+  padding: 9px;
+  font-weight: bold;
+}
+
+.layout-actions {
+  margin-top: 14px;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.layout-diagram-wrap {
+  margin: 16px 0;
+  border: 1px solid #ddd;
+  border-radius: 12px;
+  padding: 12px;
+  background: #fdfdfd;
+}
+
+.layout-diagram svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.layout-zones {
+  margin-top: 10px;
+  font-size: 13px;
+}
+
+.layout-zones table {
+  width: 100%;
+}
+
+.layout-zones th,
+.layout-zones td {
+  text-align: left;
+}
+
+.warning-card {
+  border: 1px solid #e0b400;
+  border-left: 6px solid #e0b400;
+  background: #fff8e1;
+  border-radius: 10px;
+  padding: 12px 14px;
+  margin: 12px 0;
+}
+
+.warning-card h4 {
+  margin: 0 0 6px;
+  font-size: 15px;
+}
+
+.warning-card p {
+  margin: 4px 0;
+}
+
+.warning-card .warning-why {
+  color: #555;
+  font-size: 13px;
+}
+
+.warning-card .warning-controls {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+.warning-card .warning-controls select {
+  width: auto;
+}
+
+.warning-card.confirmed {
+  border-color: #8bc34a;
+  border-left-color: #8bc34a;
+  background: #f1f8e9;
+  padding: 8px 12px;
+}
+
+.warning-card.confirmed h4 {
+  display: inline;
+  font-size: 13px;
+  margin-right: 10px;
+}
+
+.warning-summary {
+  border: 1px solid #e0b400;
+  background: #fff8e1;
+  border-radius: 8px;
+  padding: 8px 12px;
+  margin: 10px 0;
+  font-weight: bold;
+}
+
+.delivery-heading {
+  margin: 22px 0 10px;
+  padding: 10px 14px;
+  background: #111;
+  color: #fff;
+  border-radius: 10px;
+  font-size: 19px;
+}
+
+.delivery-2-heading {
+  margin-top: 30px;
 }

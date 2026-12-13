@@ -40,6 +40,124 @@
     <section class="category">
       <h2>1) Deck Framing Takeoff</h2>
 
+      <section class="step" id="layoutStep">
+        <div class="step-label">0</div>
+        <div class="step-content">
+          <h3>Project Layout</h3>
+          <p class="small-note">
+            Start here: pick the project shape, then enter the plan dimensions. The diagram and zone
+            table update live. Bump-out position is measured from the **left end** of the total width,
+            so a bump in the open area, at the deck/porch transition, or in the porch is one input.
+            The porch roof category (Category 2) only appears when a porch is selected.
+          </p>
+
+          <div class="layout-cards" role="radiogroup" aria-label="Project layout type">
+            <label class="layout-card">
+              <input type="radio" id="layoutTypeOpen" name="layoutType" value="open" checked>
+              <span><strong>Open Deck Only</strong><small>No roof — results match the classic takeoff.</small></span>
+            </label>
+            <label class="layout-card">
+              <input type="radio" id="layoutTypePorchOnly" name="layoutType" value="porchOnly">
+              <span><strong>Porch Only</strong><small>Covered deck, full width under roof.</small></span>
+            </label>
+            <label class="layout-card">
+              <input type="radio" id="layoutTypeDeckPorch" name="layoutType" value="deckPorch">
+              <span><strong>Deck + Porch</strong><small>Open deck and porch side-by-side.</small></span>
+            </label>
+          </div>
+
+          <div id="porchSideRow" class="grid" style="display:none;">
+            <div>
+              <label>Porch Side (along the house)</label>
+              <div class="radio-inline">
+                <label><input type="radio" id="porchSideLeft" name="porchSide" value="left" checked> Left</label>
+                <label><input type="radio" id="porchSideRight" name="porchSide" value="right"> Right</label>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid">
+            <div>
+              <label>Total Width Along House - Feet</label>
+              <div class="unit-input"><input id="totalWidthFt" type="number" value="26" min="0" step="1"><span>feet</span></div>
+            </div>
+            <div>
+              <label>Total Width - Inches</label>
+              <div class="unit-input"><input id="totalWidthIn" type="number" value="0" min="0" max="11" step="1"><span>inches</span></div>
+            </div>
+            <div>
+              <label>Max Projection From Main Wall - Feet</label>
+              <div class="unit-input"><input id="projectionFt" type="number" value="14" min="0" step="1"><span>feet</span></div>
+            </div>
+            <div>
+              <label>Projection - Inches</label>
+              <div class="unit-input"><input id="projectionIn" type="number" value="0" min="0" max="11" step="1"><span>inches</span></div>
+            </div>
+            <div>
+              <label>Porch Width Along House - Feet</label>
+              <div class="unit-input"><input id="porchWidthFt" type="number" value="16" min="0" step="1"><span>feet</span></div>
+            </div>
+            <div>
+              <label>Porch Width - Inches</label>
+              <div class="unit-input"><input id="porchWidthIn" type="number" value="0" min="0" max="11" step="1"><span>inches</span></div>
+            </div>
+            <div>
+              <label>Open Deck Width (derived)</label>
+              <div id="openWidthDisplay" class="derived-value">—</div>
+            </div>
+          </div>
+
+          <div class="grid">
+            <div>
+              <label>Bump-Out</label>
+              <select id="bumpType">
+                <option value="none" selected>None</option>
+                <option value="wholeWall">Whole-Wall Step</option>
+                <option value="fireplace">Fireplace</option>
+              </select>
+            </div>
+            <div>
+              <label>Bump Width Along Wall - Feet</label>
+              <div class="unit-input"><input id="bumpWidthFt" type="number" value="4" min="0" step="1"><span>feet</span></div>
+            </div>
+            <div>
+              <label>Bump Width - Inches</label>
+              <div class="unit-input"><input id="bumpWidthIn" type="number" value="0" min="0" max="11" step="1"><span>inches</span></div>
+            </div>
+            <div>
+              <label>Bump Depth (Projection Reduction) - Feet</label>
+              <div class="unit-input"><input id="bumpDepthFt" type="number" value="2" min="0" step="1"><span>feet</span></div>
+            </div>
+            <div>
+              <label>Bump Depth - Inches</label>
+              <div class="unit-input"><input id="bumpDepthIn" type="number" value="0" min="0" max="11" step="1"><span>inches</span></div>
+            </div>
+            <div>
+              <label>Bump Position From Left End - Feet</label>
+              <div class="unit-input"><input id="bumpPosFt" type="number" value="6" min="0" step="1"><span>feet</span></div>
+            </div>
+            <div>
+              <label>Bump Position - Inches</label>
+              <div class="unit-input"><input id="bumpPosIn" type="number" value="0" min="0" max="11" step="1"><span>inches</span></div>
+            </div>
+          </div>
+
+          <div class="layout-diagram-wrap">
+            <div id="layoutDiagram" class="layout-diagram" aria-label="Plan view diagram"></div>
+            <div id="layoutZones" class="layout-zones"></div>
+          </div>
+
+          <div class="section-title-row layout-actions">
+            <button class="small-btn" type="button" onclick="applyContractorDefaults()">Apply Contractor Defaults</button>
+            <button class="small-btn" type="button" onclick="loadPorchExample()">Load Porch Example (Tie-Back Job)</button>
+          </div>
+          <p class="small-note">
+            Contractor defaults: 12&quot; ledger lags, 12&quot; joist spacing, through-bolted beam posts, 3,000 lb lateral ties,
+            double 2×8 porch headers, double LVL ridge, 2×8 rafters @ 16&quot; OC. Changing them here never alters saved projects unless you click the button.
+          </p>
+        </div>
+      </section>
+
       <section class="step">
         <div class="step-label">1.1</div>
         <div class="step-content">
@@ -52,7 +170,39 @@
                 <option value="selfSupported">Self Supported / No Ledger Lags</option>
               </select>
             </div>
+            <div>
+              <label>Ledger Lag Spacing</label>
+              <select id="lagSpacingInches">
+                <option value="18" selected>18" OC (standard)</option>
+                <option value="12">12" OC (contractor plans)</option>
+              </select>
+            </div>
+            <div>
+              <label class="checkbox-label"><input type="checkbox" id="lateralTiesEnabled"> Include Deck Ledger Lateral Ties</label>
+              <p class="small-note">3,000 lb total unless an engineer specs otherwise.</p>
+            </div>
+            <div>
+              <label>Required Lateral Load (lb)</label>
+              <input id="lateralLoadLb" type="number" value="3000" min="0" step="50">
+            </div>
+            <div>
+              <label>Lateral Tie Type</label>
+              <select id="lateralTieType">
+                <option value="dtt1z" selected>4× DTT1Z (750 lb ea)</option>
+                <option value="dtt2z">2× DTT2Z (1,500 lb ea) — interior access</option>
+                <option value="engineer">Engineer-Specified</option>
+              </select>
+            </div>
+            <div>
+              <label>Engineer Tie Qty (override)</label>
+              <input id="lateralManualQty" type="number" value="0" min="0" step="1">
+            </div>
+            <div>
+              <label>Engineer Tie Model (override)</label>
+              <input id="lateralManualModel" type="text" placeholder="e.g. Simpson DTT2Z">
+            </div>
           </div>
+          <div id="lateralWarningCard"></div>
         </div>
       </section>
 
@@ -798,6 +948,303 @@
           </div>
 
           <div id="projectOptimizationSummary"></div>
+        </div>
+      </section>
+
+    </section>
+
+    <section class="category" id="porchRoofCategory" style="display:none;">
+      <h2>2) Porch Roof</h2>
+      <div id="porchWarningCards"></div>
+
+      <section class="step">
+        <div class="step-label">2.1</div>
+        <div class="step-content">
+          <h3>Roof Geometry &amp; Type</h3>
+          <div class="grid">
+            <div>
+              <label>Roof Type</label>
+              <div class="radio-inline radio-stack">
+                <label><input type="radio" id="roofTypeHouse" name="roofType" value="houseAttached" checked> House-Attached (ledger + tie-back)</label>
+                <label><input type="radio" id="roofTypeFreestanding" name="roofType" value="freestanding"> Freestanding (deck only, no roof ledger)</label>
+              </div>
+            </div>
+            <div>
+              <label>Roof Slope / Pitch (from plans)</label>
+              <select id="pitchSelect">
+                <option value="" selected>Select dimensioned pitch…</option>
+                <option value="2">2/12</option>
+                <option value="3">3/12</option>
+                <option value="4">4/12</option>
+                <option value="5">5/12</option>
+                <option value="6">6/12</option>
+                <option value="7">7/12</option>
+                <option value="8">8/12</option>
+                <option value="9">9/12</option>
+                <option value="10">10/12</option>
+                <option value="11">11/12</option>
+                <option value="12">12/12</option>
+                <option value="custom">Custom (enter rise per 12")</option>
+              </select>
+            </div>
+            <div>
+              <label>Custom Pitch (rise per 12")</label>
+              <input id="pitchCustom" type="number" value="0" min="0" step="0.1" placeholder="e.g. 4.5">
+            </div>
+            <div>
+              <label>Rafter Size</label>
+              <select id="rafterSize">
+                <option value="2x8" selected>2x8</option>
+                <option value="2x10">2x10</option>
+                <option value="2x12">2x12</option>
+              </select>
+            </div>
+            <div>
+              <label>Rafter Spacing</label>
+              <select id="rafterSpacingInches">
+                <option value="12">12" OC</option>
+                <option value="16" selected>16" OC</option>
+                <option value="24">24" OC</option>
+              </select>
+            </div>
+            <div>
+              <label>Eave Overhang (horizontal) - Feet</label>
+              <div class="unit-input"><input id="eaveOverhangFt" type="number" value="0" min="0" step="1"><span>feet</span></div>
+            </div>
+            <div>
+              <label>Eave Overhang - Inches</label>
+              <div class="unit-input"><input id="eaveOverhangIn" type="number" value="9" min="0" max="11" step="1"><span>inches</span></div>
+            </div>
+            <div>
+              <label>Gable Overhang (front) - Feet</label>
+              <div class="unit-input"><input id="gableOverhangFt" type="number" value="1" min="0" step="1"><span>feet</span></div>
+            </div>
+            <div>
+              <label>Gable Overhang - Inches</label>
+              <div class="unit-input"><input id="gableOverhangIn" type="number" value="0" min="0" max="11" step="1"><span>inches</span></div>
+            </div>
+            <div>
+              <label>Entered Rise Check (optional) - Feet</label>
+              <div class="unit-input"><input id="enteredRiseFt" type="number" value="0" min="0" step="1"><span>feet</span></div>
+            </div>
+            <div>
+              <label>Entered Rise - Inches</label>
+              <div class="unit-input"><input id="enteredRiseIn" type="number" value="0" min="0" max="11" step="1"><span>inches</span></div>
+            </div>
+          </div>
+          <div id="rafterMathViewer" class="run-logic-note">Rafter math will appear here.</div>
+        </div>
+      </section>
+
+      <section class="step">
+        <div class="step-label">2.2</div>
+        <div class="step-content">
+          <h3>Roof Ledger &amp; Tie-Back</h3>
+          <p class="small-note">House-attached roofs only. Length auto-derives from the porch width in Step 0 (stepped around a bump-out); enter an override only for plan-specific segments.</p>
+          <div id="roofLedgerFields">
+            <div class="grid">
+              <div>
+                <label>Roof Ledger Size</label>
+                <select id="roofLedgerSize">
+                  <option value="2x8">2x8</option>
+                  <option value="2x10">2x10</option>
+                  <option value="2x12" selected>2x12</option>
+                </select>
+              </div>
+              <div>
+                <label>Roof Ledger Length Override - Feet</label>
+                <div class="unit-input"><input id="roofLedgerLengthFt" type="number" value="0" min="0" step="1"><span>feet (0=auto)</span></div>
+              </div>
+              <div>
+                <label>Roof Ledger Length Override - Inches</label>
+                <div class="unit-input"><input id="roofLedgerLengthIn" type="number" value="0" min="0" max="11" step="1"><span>inches</span></div>
+              </div>
+              <div>
+                <label>Roof Ledger Lag Spacing</label>
+                <select id="roofLagSpacingInches">
+                  <option value="12" selected>12" OC</option>
+                  <option value="18">18" OC</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="step">
+        <div class="step-label">2.3</div>
+        <div class="step-content">
+          <h3>Ridge Beam (LVL)</h3>
+          <p class="small-note">
+            Default length = front gable-overhang tip to the ridge end at the roof ledger (or rear bearing).
+            Enter an override for a dimensioned length such as &quot;approx. 20'&quot; on the plans.
+          </p>
+          <div class="grid">
+            <div>
+              <label>LVL Size</label>
+              <select id="lvlSize">
+                <option value="11.875" selected>1-3/4" × 11-7/8"</option>
+                <option value="14">1-3/4" × 14"</option>
+                <option value="16">1-3/4" × 16"</option>
+              </select>
+            </div>
+            <div>
+              <label>Ridge Ply</label>
+              <select id="lvlPly">
+                <option value="1">Single</option>
+                <option value="2" selected>Double</option>
+                <option value="3">Triple</option>
+              </select>
+            </div>
+            <div>
+              <label>Max Stocked LVL Length</label>
+              <select id="lvlMaxStock">
+                <option value="16">16'</option>
+                <option value="18">18'</option>
+                <option value="20" selected>20'</option>
+                <option value="24">24'</option>
+              </select>
+            </div>
+            <div>
+              <label>Ridge Length Override - Feet</label>
+              <div class="unit-input"><input id="ridgeLengthFt" type="number" value="0" min="0" step="1"><span>feet (0=auto)</span></div>
+            </div>
+            <div>
+              <label>Ridge Length Override - Inches</label>
+              <div class="unit-input"><input id="ridgeLengthIn" type="number" value="0" min="0" max="11" step="1"><span>inches</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="step">
+        <div class="step-label">2.4</div>
+        <div class="step-content">
+          <h3>Header Beams, Middle Beam &amp; Roof Posts</h3>
+          <p class="small-note">
+            Roof posts bear on the deck floor — no new concrete. Post spacing segments are feet-inches values
+            separated by commas (e.g. <strong>8, 8</strong>); blank front auto-splits into bays of 8' or less, blank sides = one span from house end to front corner.
+          </p>
+          <div class="grid">
+            <div>
+              <label>Header Size</label>
+              <select id="headerSize">
+                <option value="2x8" selected>2x8</option>
+                <option value="2x10">2x10</option>
+                <option value="2x12">2x12</option>
+              </select>
+            </div>
+            <div>
+              <label>Header Ply</label>
+              <select id="headerPly">
+                <option value="1">Single</option>
+                <option value="2" selected>Double</option>
+                <option value="3">Triple</option>
+              </select>
+            </div>
+            <div>
+              <label>Floor to Header Underside - Feet</label>
+              <div class="unit-input"><input id="floorToHeaderUnderFt" type="number" value="6" min="0" step="1"><span>feet</span></div>
+            </div>
+            <div>
+              <label>Floor to Header Underside - Inches</label>
+              <div class="unit-input"><input id="floorToHeaderUnderIn" type="number" value="6" min="0" max="11" step="1"><span>inches</span></div>
+            </div>
+            <div>
+              <label>Roof Post Size</label>
+              <select id="porchPostSize">
+                <option value="4x4" selected>4x4</option>
+                <option value="6x6">6x6</option>
+              </select>
+            </div>
+            <div>
+              <label>Front Post Segments (blank=auto ≤8' bays)</label>
+              <input id="frontSegmentsText" type="text" placeholder="e.g. 8, 8">
+            </div>
+            <div>
+              <label>Side Post Segments (blank=auto)</label>
+              <input id="sideSegmentsText" type="text" placeholder="e.g. 7, 7">
+            </div>
+          </div>
+          <div id="middleBeamFields" style="display:none;">
+            <div class="grid">
+              <div>
+                <label>Middle (Rear Cross) Beam Size</label>
+                <select id="middleBeamSize">
+                  <option value="2x8" selected>2x8</option>
+                  <option value="2x10">2x10</option>
+                  <option value="2x12">2x12</option>
+                </select>
+              </div>
+              <div>
+                <label>Middle Beam Ply</label>
+                <select id="middleBeamPly">
+                  <option value="1">Single</option>
+                  <option value="2" selected>Double</option>
+                  <option value="3">Triple</option>
+                </select>
+              </div>
+              <div>
+                <label class="checkbox-label"><input type="checkbox" id="rearCentrePostEnabled" checked> Rear Ridge Post on Middle Beam</label>
+                <p class="small-note">King post carrying the ridge rear end to the middle beam.</p>
+              </div>
+            </div>
+          </div>
+          <div id="porchPostViewer" class="run-logic-note">Post layout will appear here.</div>
+        </div>
+      </section>
+
+      <section class="step">
+        <div class="step-label">2.5</div>
+        <div class="step-content">
+          <h3>Rafters &amp; Gable Framing</h3>
+          <div class="grid">
+            <div>
+              <label>Rafter Count Mode</label>
+              <select id="rafterMode">
+                <option value="estimator" selected>Estimator (length ÷ spacing)</option>
+                <option value="manual">Manual Quantity</option>
+              </select>
+            </div>
+            <div>
+              <label>Manual Rafter Qty (total, both slopes)</label>
+              <input id="manualRafterQty" type="number" value="0" min="0" step="1">
+            </div>
+            <div>
+              <label class="checkbox-label"><input type="checkbox" id="bargePairEnabled" checked> Front Barge Rafter Pair</label>
+            </div>
+            <div>
+              <label class="checkbox-label"><input type="checkbox" id="gableInfillEnabled"> Gable-End Infill Studs (framing)</label>
+              <p class="small-note">Default off — screens/gable finish are crew scope (WC-01).</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section class="step">
+        <div class="step-label">2.6</div>
+        <div class="step-content">
+          <h3>Crew-Supplied Items, Approvals &amp; Porch Materials</h3>
+          <div class="run-logic-note">
+            <strong>Crew-supplied / excluded (never in our deliveries):</strong>
+            roof sheathing OSB/T1-11 including the exposed ceiling layer, tie-back T1-11 finish,
+            screens &amp; screen framing, roof fascia (unless WC-01 is flipped), underlayment, shingles/metal, gutters,
+            and house tie-in flashing beyond the roof ledger Z-flashing.
+          </div>
+          <div class="grid">
+            <div>
+              <label>Roof Fascia Scope</label>
+              <select id="roofFasciaScope">
+                <option value="crew" selected>Crew-Supplied (default, WC-01)</option>
+                <option value="include">Include in Delivery 2</option>
+              </select>
+            </div>
+          </div>
+          <div id="porchApprovalPanel"></div>
+          <details class="subsection section-material-summary">
+            <summary>Materials Added by Porch Roof Section</summary>
+            <div id="sectionMaterialsPorchRoof"></div>
+          </details>
         </div>
       </section>
 
