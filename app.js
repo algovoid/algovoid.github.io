@@ -7895,6 +7895,11 @@ function getProjectLayout() {
   const openWidth = Math.max(0, totalWidth - porchWidth);
   const porchStart = type === "deckPorch" && side === "right" ? totalWidth - porchWidth : 0;
   const porchEnd = porchStart + porchWidth;
+  // Air gap: distance from the main house wall to the porch rear line.
+  // 0 = porch abuts the house; >0 = offset (freestanding) porch.
+  const porchOffset = type === "open"
+    ? 0
+    : Math.max(0, getFeetInchesValue("porchOffsetFt", "porchOffsetIn"));
 
   const bumpType = getValue("bumpType") || "none";
   let bumpWidth = 0;
@@ -7921,11 +7926,20 @@ function getProjectLayout() {
     const mid = (start + end) / 2;
     const inBump = bumpWidth > 0 && mid >= bumpStart && mid < bumpEnd;
     const inPorch = porchWidth > 0 && mid >= porchStart && mid < porchEnd;
+    // The bump-out is a section of HOUSE WALL projecting outward (+y) from
+    // the main wall line by bumpDepth; the front edge stays straight at
+    // `projection` from the main wall. Clear depth in a zone is measured
+    // from its rear face (projecting wall face, or the offset porch rear
+    // line) to the front edge. `projection` keeps that clear-depth meaning.
+    const wallOffset = inBump ? bumpDepth : 0;
+    const rearOffset = inPorch ? Math.max(porchOffset, wallOffset) : wallOffset;
     zones.push({
       start,
       end,
       width,
-      projection: inBump ? Math.max(0, projection - bumpDepth) : projection,
+      projection: Math.max(0, projection - rearOffset),
+      wallOffset,
+      rearOffset,
       use: inPorch ? "porch" : "open",
       inBump
     });
@@ -7938,6 +7952,11 @@ function getProjectLayout() {
   const boundary = type === "deckPorch" ? (side === "left" ? porchEnd : porchStart) : null;
   const bumpStraddlesBoundary = boundary !== null && bumpWidth > 0
     && bumpStart < boundary && bumpEnd > boundary;
+
+  // Ledger line follows the stepped wall: main segments + bump face + 2 returns.
+  const wallPathLength = totalWidth + (bumpWidth > 0 ? bumpDepth * 2 : 0);
+  const bumpOverlapsPorchRear = bumpWidth > 0 && porchWidth > 0 && bumpDepth > porchOffset
+    && bumpStart < porchEnd && bumpEnd > porchStart;
 
   return {
     type,
@@ -7957,6 +7976,9 @@ function getProjectLayout() {
     bumpStart,
     bumpEnd,
     bumpStraddlesBoundary,
+    bumpOverlapsPorchRear,
+    porchOffset,
+    wallPathLength,
     zones
   };
 }
@@ -7986,23 +8008,37 @@ function renderLayoutDiagram(layout) {
   const scaleY = 168 / maxProj;
   const fmt = value => formatFeetInchesFromFeet(value);
 
+  const frontY = wallY + layout.projection * scaleY;
+
+  // Wall band steps OUT at the bump section (fireplace / whole-wall step):
+  // the house wall face there is bumpDepth closer to the front edge, while
+  // the front edge itself stays straight. Offset porches start at their
+  // rear line, leaving a visible air-gap strip against the house.
   let zoneRects = "";
   layout.zones.forEach(zone => {
     const x = x0 + zone.start * scaleX;
     const w = Math.max(2, zone.width * scaleX);
-    const h = Math.max(4, zone.projection * scaleY);
+    const faceY = wallY + zone.wallOffset * scaleY;
+    const topY = wallY + zone.rearOffset * scaleY;
+    const h = Math.max(2, frontY - topY);
     const fill = zone.use === "porch" ? "url(#porchHatch)" : "#eef3f8";
-    zoneRects += `<rect x="${x}" y="${wallY}" width="${w}" height="${h}" fill="${fill}" stroke="#222" stroke-width="1.5"/>`;
+
+    zoneRects += `<rect x="${x}" y="${faceY - 14}" width="${w}" height="14" fill="#b9b9b9" stroke="#222"/>`;
+    if (zone.use === "porch" && topY > faceY + 1) {
+      zoneRects += `<rect x="${x}" y="${faceY}" width="${w}" height="${topY - faceY}" fill="#f0f0f0" stroke="#999" stroke-dasharray="4 3"/>`;
+      if (w > 60 && topY - faceY > 16) {
+        zoneRects += `<text x="${x + w / 2}" y="${faceY + (topY - faceY) / 2 + 4}" text-anchor="middle" font-size="11" fill="#555">AIR GAP ${fmt(layout.porchOffset)}</text>`;
+      }
+    }
+    zoneRects += `<rect x="${x}" y="${topY}" width="${w}" height="${h}" fill="${fill}" stroke="#222" stroke-width="1.5"/>`;
     if (w > 64 && h > 34) {
-      zoneRects += `<text x="${x + w / 2}" y="${wallY + h / 2 - 4}" text-anchor="middle" font-size="13" font-weight="bold" fill="#222">${zone.use === "porch" ? "PORCH" : "OPEN DECK"}</text>`;
-      zoneRects += `<text x="${x + w / 2}" y="${wallY + h / 2 + 14}" text-anchor="middle" font-size="12" fill="#222">${fmt(zone.width)}</text>`;
+      zoneRects += `<text x="${x + w / 2}" y="${topY + h / 2 - 4}" text-anchor="middle" font-size="13" font-weight="bold" fill="#222">${zone.use === "porch" ? "PORCH" : "OPEN DECK"}</text>`;
+      zoneRects += `<text x="${x + w / 2}" y="${topY + h / 2 + 14}" text-anchor="middle" font-size="12" fill="#222">${fmt(zone.width)}</text>`;
     }
     if (zone.inBump && w > 40) {
-      zoneRects += `<text x="${x + w / 2}" y="${wallY + Math.max(4, zone.projection * scaleY) + 16}" text-anchor="middle" font-size="11" fill="#555">bump ${fmt(zone.projection)}</text>`;
+      zoneRects += `<text x="${x + w / 2}" y="${faceY - 20}" text-anchor="middle" font-size="11" font-weight="bold" fill="#8a6d2f">WALL +${fmt(zone.wallOffset)}</text>`;
     }
   });
-
-  const frontY = wallY + layout.projection * scaleY;
   const dimY = frontY + 30;
 
   container.innerHTML = `
@@ -8013,8 +8049,7 @@ function renderLayoutDiagram(layout) {
           <line x1="0" y1="0" x2="0" y2="10" stroke="#c9a86a" stroke-width="3"/>
         </pattern>
       </defs>
-      <rect x="${x0}" y="${wallY - 18}" width="${plotW}" height="16" fill="#b9b9b9" stroke="#222"/>
-      <text x="${x0 + plotW / 2}" y="${wallY - 24}" text-anchor="middle" font-size="12" fill="#333">HOUSE WALL</text>
+      <text x="${x0}" y="${wallY - 24}" font-size="12" fill="#333">HOUSE WALL</text>
       ${zoneRects}
       <line x1="${x0}" y1="${dimY}" x2="${x0 + plotW}" y2="${dimY}" stroke="#222" stroke-width="1"/>
       <line x1="${x0}" y1="${dimY - 5}" x2="${x0}" y2="${dimY + 5}" stroke="#222"/>
@@ -8049,8 +8084,9 @@ function renderLayoutZones(layout) {
       <td>${index + 1}</td>
       <td>${formatFeetInchesFromFeet(zone.start)} – ${formatFeetInchesFromFeet(zone.end)} from left end</td>
       <td>${formatFeetInchesFromFeet(zone.width)}</td>
+      <td>${zone.inBump ? `Wall +${formatFeetInchesFromFeet(zone.wallOffset)}` : "Main wall"}</td>
       <td>${formatFeetInchesFromFeet(zone.projection)}</td>
-      <td>${zone.use === "porch" ? "Porch" : "Open deck"}${zone.inBump ? " (bump zone)" : ""}</td>
+      <td>${zone.use === "porch" ? "Porch" : "Open deck"}${zone.inBump ? " (bump wall section)" : ""}</td>
     </tr>`).join("");
 
   const warnings = [];
@@ -8060,12 +8096,19 @@ function renderLayoutZones(layout) {
   if (layout.type === "deckPorch" && layout.porchWidth >= layout.totalWidth && layout.totalWidth > 0) {
     warnings.push("⚠ Porch width equals total width — no open deck remains. Check the porch width.");
   }
+  if (layout.porchOffset > 0) {
+    warnings.push(`⚠ Porch is offset ${formatFeetInchesFromFeet(layout.porchOffset)} from the house wall (air gap) — the porch roof is freestanding; the open deck leads to it from the attached side.`);
+  }
+  if (layout.bumpOverlapsPorchRear) {
+    warnings.push("⚠ Bump-out depth exceeds the porch offset — the projecting wall section reaches past the porch rear line. Check the geometry.");
+  }
 
   container.innerHTML = `
     <table>
-      <thead><tr><th>Zone</th><th>Along House</th><th>Width</th><th>Projection</th><th>Use</th></tr></thead>
+      <thead><tr><th>Zone</th><th>Along House</th><th>Width</th><th>Wall Face</th><th>Clear Projection</th><th>Use</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>
+    ${layout.bumpWidth > 0 ? `<p class="small-note">House-wall (ledger) path length: ${formatFeetInchesFromFeet(layout.wallPathLength)} = main wall segments + bump face + 2 returns. Front edge stays straight; clear depth in the bump section is reduced by the bump depth.</p>` : ""}
     ${warnings.map(text => `<p class="small-note">${escapeHtml(text)}</p>`).join("")}`;
 }
 
@@ -8126,7 +8169,9 @@ function getPorchPitch() {
 }
 
 function computePorchState(layout) {
-  const roofType = getCheckedRadioValue("roofType", "houseAttached");
+  const requestedRoofType = getCheckedRadioValue("roofType", "houseAttached");
+  // An offset porch cannot ledger to the house — it is always freestanding.
+  const roofType = layout.porchOffset > 0 ? "freestanding" : requestedRoofType;
   const pitchInfo = getPorchPitch();
   const porchWidth = layout.porchWidth;
   const run = porchWidth / 2;
@@ -8157,11 +8202,14 @@ function computePorchState(layout) {
   const bargeQty = document.getElementById("bargePairEnabled")?.checked ? 2 : 0;
   const totalRafters = commonRafters + bargeQty;
 
-  // Stepped side header: a bump touching a porch side edge shortens the run
-  // for rafters seated in the rear (bump-depth) portion on that side.
+  // Stepped side header: a bump touching a porch side edge moves that
+  // side's rear bearing to the bump return face. Rafters in the rear strip
+  // (bump-depth band) on that slope land on the return instead of the side
+  // header, so their run is centre-to-return = run - bumpWidth.
   let reducedRafterQty = 0;
   let reducedRafterCutLength = rafterCutLength;
   const bumpTouchesPorchEdge = layout.bumpWidth > 0 && layout.bumpDepth > 0 && commonRafters > 0
+    && layout.porchOffset === 0
     && (Math.abs(layout.bumpStart - layout.porchStart) < 0.01
       || Math.abs(layout.bumpEnd - layout.porchEnd) < 0.01);
   if (bumpTouchesPorchEdge && rafterMode === "estimator") {
@@ -8169,7 +8217,7 @@ function computePorchState(layout) {
       estimatorPerSlope,
       Math.max(1, Math.round((layout.bumpDepth * 12) / spacing))
     );
-    const reducedRun = Math.max(0.5, run - layout.bumpDepth);
+    const reducedRun = Math.max(0.5, run - layout.bumpWidth);
     const reducedRise = reducedRun * (pitchInfo.pitch / 12);
     reducedRafterCutLength = Math.max(
       0,
@@ -8195,6 +8243,7 @@ function computePorchState(layout) {
 
   return {
     roofType,
+    requestedRoofType,
     pitch: pitchInfo.pitch,
     pitchAssumed: pitchInfo.assumed,
     pitchSource: pitchInfo.source,
@@ -8297,6 +8346,22 @@ function calculatePorchRoof(items, cuts) {
     "selection",
     "Posts bear on the deck floor; no new footings or concrete in Delivery 2."
   );
+  if (layout.porchOffset > 0 && state.requestedRoofType !== "freestanding") {
+    addNote(
+      "Offset porch — freestanding roof enforced",
+      1,
+      "warning",
+      `Porch rear is offset ${formatFeetInchesFromFeet(layout.porchOffset)} from the house wall (air gap), so no house ledger is possible. Roof is calculated as freestanding — see warning card WC-08.`
+    );
+  }
+  if (layout.bumpOverlapsPorchRear && layout.porchOffset > 0) {
+    addNote(
+      "Bump meets offset porch warning",
+      1,
+      "warning",
+      "Projecting wall section depth exceeds the porch air gap. Verify the bump does not clash with the porch rear posts/beam."
+    );
+  }
   addNote(
     "Roof pitch",
     `${state.pitch}/12`,
@@ -8328,9 +8393,20 @@ function calculatePorchRoof(items, cuts) {
   const sideProjection = layout.projection;
   // Blank side segments = one span from house end to front corner (plan-set
   // arrangement); enter segments (e.g. "7, 7") for intermediate side posts.
-  const sideSegments = parseSegmentLengths(document.getElementById("sideSegmentsText")?.value)
+  // The side attached to the open deck (facing it) can carry its own
+  // segments — typically including a ~3' door bay between posts.
+  const baseSideSegments = parseSegmentLengths(document.getElementById("sideSegmentsText")?.value)
     || (sideProjection > 0 ? [sideProjection] : []);
-  const sideIntermediatePosts = Math.max(0, sideSegments.length - 1) * 2;
+  const attachedSideSegments = parseSegmentLengths(document.getElementById("attachedSideSegmentsText")?.value);
+  let leftSideSegments = baseSideSegments;
+  let rightSideSegments = baseSideSegments;
+  if (layout.type === "deckPorch") {
+    const attached = attachedSideSegments || baseSideSegments;
+    if (layout.side === "left") rightSideSegments = attached;
+    else leftSideSegments = attached;
+  }
+  const sideIntermediatePosts = Math.max(0, leftSideSegments.length - 1)
+    + Math.max(0, rightSideSegments.length - 1);
   const rearCornerPosts = 2;
   const perimeterPostCount = frontPostCount + rearCornerPosts + sideIntermediatePosts;
 
@@ -8339,6 +8415,21 @@ function calculatePorchRoof(items, cuts) {
   const rearCentrePostEnabled = state.roofType === "freestanding"
     && Boolean(document.getElementById("rearCentrePostEnabled")?.checked);
   const porchPostSize = getValue("porchPostSize") || "4x4";
+
+  // Door bay on the deck-attached side: usually 3' inside-to-inside between
+  // posts. Segments are post centre-to-centre, so the door-bay segment
+  // should measure door width + one post actual width.
+  const doorBayInside = getFeetInchesValue("doorWidthFt", "doorWidthIn");
+  const postActualFt = (porchPostSize === "6x6" ? 5.5 : 3.5) / 12;
+  const expectedDoorBaySegment = doorBayInside + postActualFt;
+  const attachedSegmentsResolved = layout.type === "deckPorch"
+    ? (layout.side === "left" ? rightSideSegments : leftSideSegments)
+    : null;
+  const doorBayFound = attachedSegmentsResolved
+    ? attachedSegmentsResolved.some(seg => Math.abs(seg - expectedDoorBaySegment) <= 0.5 / 12)
+    : false;
+  const doorBayWarning = layout.type === "deckPorch" && doorBayInside > 0 && !doorBayFound;
+
   const deckBearingPosts = perimeterPostCount + (state.roofType === "houseAttached" ? 1 : 0);
   const ridgePostConnections = 1 + (state.roofType === "houseAttached" || rearCentrePostEnabled ? 1 : 0);
 
@@ -8353,7 +8444,19 @@ function calculatePorchRoof(items, cuts) {
         ? `tie-back post @ ${formatFeetInchesFromFeet(tieBackHeight)} (BC40Z on deck frame, secured to band board)`
         : rearCentrePostEnabled
           ? `rear ridge post on middle beam @ ${formatFeetInchesFromFeet(ridgeStubHeight)}`
-          : "no rear ridge post (ridge bears on middle beam — WC-02)"}.`;
+          : "no rear ridge post (ridge bears on middle beam — WC-02)"} ·
+      ${layout.type === "deckPorch"
+        ? `attached (${layout.side === "left" ? "right" : "left"}) side segments ${attachedSegmentsResolved.map(seg => formatFeetInchesFromFeet(seg)).join(", ")} — door bay ${doorBayFound ? "✓ found" : "⚠ not found (expected ≈" + formatFeetInchesFromFeet(expectedDoorBaySegment) + " centre-to-centre)"}`
+        : "no attached side (porch only)"}.`;
+  }
+
+  if (doorBayWarning) {
+    addNote(
+      "Door bay check warning",
+      1,
+      "warning",
+      `Deck+porch setups usually have a door on the attached side, ${formatFeetInchesFromFeet(doorBayInside)} inside-to-inside between posts (segment ≈${formatFeetInchesFromFeet(expectedDoorBaySegment)} centre-to-centre for ${porchPostSize} posts). No matching bay in the attached-side segments (${attachedSegmentsResolved.map(seg => formatFeetInchesFromFeet(seg)).join(", ")}). Enter attached-side segments in 2.4 if a door bay applies.`
+    );
   }
 
   addNote(
@@ -8374,12 +8477,12 @@ function calculatePorchRoof(items, cuts) {
   // Cross-checks against the manual deck sections (warnings only).
   const ledgerSections = getLedgerSections();
   const ledgerTotal = ledgerSections.reduce((sum, section) => sum + section.length, 0);
-  if (ledgerSections.length && layout.totalWidth > 0 && Math.abs(ledgerTotal - layout.totalWidth) > 1 / 12) {
+  if (ledgerSections.length && layout.totalWidth > 0 && Math.abs(ledgerTotal - layout.wallPathLength) > 1 / 12) {
     addNote(
       "Layout cross-check warning",
       1,
       "warning",
-      `Ledger sections total ${formatFeetInchesFromFeet(ledgerTotal)} but Step 0 total width is ${formatFeetInchesFromFeet(layout.totalWidth)}. One of them does not match the plans.`
+      `Ledger sections total ${formatFeetInchesFromFeet(ledgerTotal)} but the house-wall path in Step 0 is ${formatFeetInchesFromFeet(layout.wallPathLength)} (main wall + bump face/returns). One of them does not match the plans.`
     );
   }
   if (layout.bumpStraddlesBoundary) {
@@ -8674,6 +8777,19 @@ function getWarningCardDefs(layout, state) {
     controlHtml: ""
   });
 
+  if (layout.porchOffset > 0) {
+    const attachedSide = layout.type === "deckPorch"
+      ? (layout.side === "left" ? "right" : "left")
+      : "none (porch only)";
+    defs.push({
+      id: "WC-08",
+      title: "Offset porch (air gap)",
+      defaultText: `Porch rear is offset ${formatFeetInchesFromFeet(layout.porchOffset)} from the house wall. The roof is freestanding (no house ledger) and the porch attaches to the open deck on its ${attachedSide} side.`,
+      why: "Assumed from the air-gap layout: porch depth is measured from its rear line, and the attached side carries the usual 3' door bay between posts (validated in 2.4).",
+      controlHtml: ""
+    });
+  }
+
   if (state && state.pitchAssumed) {
     defs.push({
       id: "WC-06",
@@ -8801,32 +8917,6 @@ function applyContractorDefaults() {
   calculate();
 }
 
-function loadPorchExample() {
-  applyContractorDefaults();
-
-  setRadioChecked("layoutTypeDeckPorch");
-  setRadioChecked("porchSideLeft");
-  setInputValue("totalWidthFt", "26");
-  setInputValue("totalWidthIn", "0");
-  setInputValue("projectionFt", "14");
-  setInputValue("projectionIn", "0");
-  setInputValue("porchWidthFt", "16");
-  setInputValue("porchWidthIn", "0");
-  setInputValue("bumpType", "none");
-
-  setRadioChecked("roofTypeHouse");
-  setInputValue("pitchSelect", "custom");
-  setInputValue("pitchCustom", "4.5");
-  setInputValue("eaveOverhangFt", "0");
-  setInputValue("eaveOverhangIn", "9");
-  setInputValue("gableOverhangFt", "1");
-  setInputValue("gableOverhangIn", "0");
-  setInputValue("ridgeLengthFt", "20");
-  setInputValue("ridgeLengthIn", "0");
-  setInputValue("frontSegmentsText", "8, 8");
-  setInputValue("sideSegmentsText", "");
-  calculate();
-}
 function calculate() {
   const items = [];
   const cuts = [];

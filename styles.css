@@ -70,10 +70,101 @@ body {
   margin-top: 0;
 }
 
-.grid {
+/* Field grids: wrap into capped, aligned columns on every screen size.
+   Each direct child is one field (label above its control); labels reserve
+   two lines and sit at the bottom, so controls line up across a row even
+   when label lengths differ. */
+.grid,
+.post-card-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(180px, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 320px));
+  justify-content: start;
+  gap: 14px 16px;
+  align-items: start;
+}
+
+.grid > *,
+.post-card-grid > * {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.grid > * > label:not(.checkbox-label):not(.checkbox-row),
+.post-card-grid > * > label:not(.checkbox-label):not(.checkbox-row) {
+  display: flex;
+  align-items: flex-end;
+  min-height: 2.6em;
+  margin: 0;
+  line-height: 1.3;
+  font-size: 13.5px;
+}
+
+.grid .checkbox-label {
+  margin: 0;
+  min-height: 42px;
+  align-items: center;
+  font-size: 14px;
+}
+
+.grid .radio-inline {
+  min-height: 42px;
+}
+
+.grid .radio-inline label,
+.radio-inline label {
+  margin: 0;
+  font-weight: normal;
+}
+
+.grid .small-note {
+  margin: 0;
+  font-size: 12.5px;
+}
+
+/* Backdrop card grouping a related set of fields inside a step */
+.field-section {
+  background: #f6f7f8;
+  border: 1px solid #e3e5e8;
+  border-radius: 12px;
+  padding: 16px;
+  margin: 14px 0;
+}
+
+.field-section > h4 {
+  margin: 0 0 12px;
+  font-size: 15px;
+  line-height: 1.3;
+}
+
+.field-section > .small-note {
+  margin: 0 0 12px;
+}
+
+/* Prevent grid blow-out on narrow screens: wide tables scroll inside
+   their own containers instead of stretching the whole page. */
+.step > *,
+.framing-list > *,
+.railing-runs > *,
+.material-review-list > *,
+.approval-checklist-group {
+  min-width: 0;
+}
+
+.layout-zones,
+.post-summary-table-wrap,
+.post-offset-editor-wrap,
+.framing-card,
+.section-material-summary,
+.approval-panel {
+  overflow-x: auto;
+}
+
+@media (max-width: 900px) {
+  .takeoff {
+    overflow-x: auto;
+  }
 }
 
 label {
@@ -85,8 +176,64 @@ label {
 input,
 select {
   width: 100%;
-  padding: 9px;
+  min-height: 42px;
+  padding: 8px 10px;
   box-sizing: border-box;
+  font-size: 14px;
+  font-family: inherit;
+  color: inherit;
+  background: #fff;
+  border: 1px solid #b9bec4;
+  border-radius: 8px;
+}
+
+input:focus,
+select:focus {
+  outline: 2px solid #111;
+  outline-offset: 1px;
+  border-color: #111;
+}
+
+input[type="checkbox"],
+input[type="radio"] {
+  width: auto;
+  min-height: 0;
+  height: auto;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  flex: none;
+  accent-color: #111;
+}
+
+textarea {
+  width: 100%;
+  padding: 8px 10px;
+  box-sizing: border-box;
+  font-size: 14px;
+  font-family: inherit;
+  border: 1px solid #b9bec4;
+  border-radius: 8px;
+}
+
+@media (max-width: 700px) {
+  .flow {
+    padding: 14px;
+  }
+
+  .step-content,
+  .takeoff {
+    padding: 16px;
+  }
+
+  .category {
+    padding: 14px;
+  }
+
+  .field-section {
+    padding: 12px;
+  }
 }
 
 .calculate-btn {
@@ -189,10 +336,6 @@ th {
 }
 
 @media (max-width: 900px) {
-  .grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-
   .step {
     grid-template-columns: 1fr;
   }
@@ -221,7 +364,8 @@ th {
 
 .section-input-row {
   display: grid;
-  grid-template-columns: repeat(4, minmax(150px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 300px));
+  justify-content: start;
   gap: 12px;
   margin-top: 12px;
 }
@@ -277,11 +421,7 @@ button:disabled {
   cursor: not-allowed;
 }
 
-@media (max-width: 900px) {
-  .section-input-row {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
+/* .section-input-row wraps via auto-fit (see its base rule). */
 
 
 .unit-input {
@@ -427,17 +567,7 @@ button:disabled {
   border-radius: 8px;
 }
 
-.post-card-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(180px, 1fr));
-  gap: 16px;
-}
-
-@media (max-width: 900px) {
-  .post-card-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
+/* .post-card-grid columns/flex are defined with .grid near the top of the file. */
 
 .warning-box {
   margin: 12px 0;
@@ -1434,7 +1564,7 @@ button:disabled {
 /* --- Project layout (Step 0), porch roof (Category 2), warning cards --- */
 .layout-cards {
   display: grid;
-  grid-template-columns: repeat(3, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(200px, 100%), 1fr));
   gap: 16px;
   margin: 14px 0;
 }
@@ -1496,7 +1626,14 @@ button:disabled {
 }
 
 .derived-value {
-  padding: 9px;
+  min-height: 42px;
+  padding: 8px 10px;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  border: 1px solid #d8d8d8;
+  border-radius: 8px;
+  background: #f0f0f0;
   font-weight: bold;
 }
 
