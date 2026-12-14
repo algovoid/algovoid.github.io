@@ -165,10 +165,10 @@
           </div>
 
           <div class="section-title-row layout-actions">
-            <button class="small-btn" type="button" onclick="applyContractorDefaults()">Apply Contractor Defaults</button>
+            <button class="small-btn" type="button" onclick="applyRecommendedDefaults()">Apply Recommended Defaults</button>
           </div>
           <p class="small-note">
-            Contractor defaults: 12&quot; ledger lags, 12&quot; joist spacing, through-bolted beam posts, 3,000 lb lateral ties,
+            Recommended defaults: 12&quot; ledger lags, 12&quot; joist spacing, through-bolted beam posts, 3,000 lb lateral ties,
             double 2×8 porch headers, double LVL ridge, 2×8 rafters @ 16&quot; OC. Changing them here never alters saved projects unless you click the button.
           </p>
         </div>
@@ -191,8 +191,9 @@
             <div>
               <label>Ledger Lag Spacing</label>
               <select id="lagSpacingInches">
-                <option value="18" selected>18" OC (standard)</option>
-                <option value="12">12" OC (contractor plans)</option>
+                <option value="18" selected>18" OC</option>
+                <option value="16">16" OC</option>
+                <option value="12">12" OC</option>
               </select>
             </div>
             <div>

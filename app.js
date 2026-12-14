@@ -1824,7 +1824,7 @@ function calculateTotalLagHardware(sections, spacingInches = 18) {
 
 function calculateLateralTies(items) {
   // Deck ledger lateral (tension) ties — Delivery 1. Off unless the project
-  // explicitly enables them (contractor preset), so legacy projects are
+  // explicitly enables them (recommended preset), so legacy projects are
   // unchanged. Default requirement 3,000 lb: 4x DTT1Z @750 lb or 2x DTT2Z
   // @1,500 lb, engineer override by manual qty/model.
   const enabledEl = document.getElementById("lateralTiesEnabled");
@@ -8887,7 +8887,7 @@ function renderWarningCards(layout, state) {
   }
 }
 
-function applyContractorDefaults() {
+function applyRecommendedDefaults() {
   setInputValue("lagSpacingInches", "12");
   const latEl = document.getElementById("lateralTiesEnabled");
   if (latEl) latEl.checked = true;
