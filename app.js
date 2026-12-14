@@ -8810,7 +8810,7 @@ function warningCardHtml(def) {
       <div class="warning-card confirmed" id="card-${def.id}">
         <h4>✓ ${escapeHtml(def.id)} — ${escapeHtml(def.title)} confirmed</h4>
         <label class="checkbox-label" style="display:inline-flex;">
-          <input type="checkbox" id="wcConfirm_${def.id}" onchange="setWarningConfirmed('${def.id}')"> Confirmed
+          <input type="checkbox" id="wcConfirm_${def.id}" checked onchange="setWarningConfirmed('${def.id}')"> Confirmed
         </label>
       </div>`;
   }
@@ -8822,7 +8822,7 @@ function warningCardHtml(def) {
       <div class="warning-controls">
         ${def.controlHtml}
         <label class="checkbox-label">
-          <input type="checkbox" id="wcConfirm_${def.id}" onchange="setWarningConfirmed('${def.id}')"> ✓ Client confirmed
+          <input type="checkbox" id="wcConfirm_${def.id}" ${confirmed ? "checked" : ""} onchange="setWarningConfirmed('${def.id}')"> Confirmed
         </label>
       </div>
     </div>`;
